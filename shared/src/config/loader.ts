@@ -181,12 +181,14 @@ function formatValue (option: OptionDef, value: unknown): string {
  */
 export function logEffectiveConfig (app: 'ipp' | 'upload'): void {
   const relevant = OPTIONS.filter(o => o.app === app || o.app === 'both')
-  const changed = relevant.filter(o => sources.get(o.path) !== 'default')
+  // By value, not by source: an env file that spells out every default
+  // (like .env.example) should still read as "using defaults".
+  const changed = relevant.filter(o => !sameValue(current.get(o.path), o.default))
   if (changed.length) {
-    clog.info(changed.length + ' option' + (changed.length === 1 ? '' : 's') + ' set from environment:')
+    clog.info(changed.length + ' option' + (changed.length === 1 ? '' : 's') + ' changed from default:')
     for (const o of changed) clog.info('  ' + o.env + ' = ' + formatValue(o, current.get(o.path)))
   } else {
-    clog.info('No IPP_* options set; using defaults.')
+    clog.info('All options at their defaults.')
   }
   if (isLevelEnabled('debug')) {
     clog.debug('Effective configuration:')
@@ -207,4 +209,13 @@ export function readConfigValue (path: string): unknown {
 /** The effective config as a nested object (diagnostics and tests). */
 export function getCurrentConfig (): Config {
   return nest(current)
+}
+
+/** Deep equality for JSON values; object key order doesn't matter. */
+function sameValue (a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false
+  const ka = Object.keys(a as object)
+  const kb = Object.keys(b as object)
+  return ka.length === kb.length && ka.every(k => sameValue((a as Config)[k], (b as Config)[k]))
 }

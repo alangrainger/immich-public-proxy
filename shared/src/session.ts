@@ -5,6 +5,8 @@ import { NextFunction, Request, Response } from 'express-serve-static-core'
 import { decrypt, encrypt } from './encrypt'
 import { isKey } from './immich/client'
 import { log } from './utils/log'
+import { getNumericConfigOption } from './config/access'
+import { FailureLimiter } from './utils/failureLimiter'
 import { maskKey } from './utils/mask'
 import { toString } from './utils/text'
 
@@ -93,8 +95,32 @@ export function copyUnlock (req: Request, fromKey: string, toKey: string) {
  */
 export function unlockHandler (req: Request, res: Response) {
   const { key, password } = req.body ?? {}
-  if (typeof key === 'string' && isKey(key) && typeof password === 'string') storeUnlock(req, key, password)
+  if (typeof key === 'string' && isKey(key) && typeof password === 'string') {
+    const wait = passwordFailures.retryAfter(failureKey(req, key))
+    if (wait > 0) {
+      log.child('share').debug('Refused unlock for share ' + maskKey(key) + ' from ' + (req.ip || 'unknown') + ': locked out for ' + wait + ' s')
+      res.set('Retry-After', String(wait))
+      res.status(429).send()
+      return
+    }
+    storeUnlock(req, key, password)
+  }
   res.send()
+}
+
+/*
+  Wrong-password limiter. Every guess has to pass through unlockHandler: the
+  session cookie is signed with a per-process secret, so a visitor can't
+  write a password into it any other way. Failures are counted where Immich
+  rejects the password (invalidPasswordResponse), per visitor IP and share.
+*/
+const passwordFailures = new FailureLimiter(
+  () => getNumericConfigOption('ipp.passwordMaxAttempts', 10),
+  () => getNumericConfigOption('ipp.passwordLockoutMinutes', 15) * 60_000
+)
+
+function failureKey (req: Request, key: string): string {
+  return (req.ip || 'unknown') + ' ' + key
 }
 
 /**
@@ -103,7 +129,12 @@ export function unlockHandler (req: Request, res: Response) {
  * caller still renders the password page.
  */
 export function invalidPasswordResponse (req: Request, res: Response, key: string) {
-  log.child('share').warn('Invalid password for share ' + maskKey(key) + (req.ip ? ' from ' + req.ip : ''))
+  const from = req.ip || 'unknown'
+  log.child('share').warn('Invalid password for share ' + maskKey(key) + ' from ' + from)
+  if (passwordFailures.fail(failureKey(req, key))) {
+    log.child('share').warn('Too many wrong passwords for share ' + maskKey(key) + ' from ' + from + '; unlocking refused for ' +
+      getNumericConfigOption('ipp.passwordLockoutMinutes', 15) + ' min')
+  }
   res.status(401)
   if (req.session) delete req.session[key]
 }

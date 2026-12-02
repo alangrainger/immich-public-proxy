@@ -29,3 +29,14 @@ access log at debug, GitHub Actions amd64-only with no checkers, commit straight
 - [x] `npm run build`, `npm test`, `npm run lint`
 - [x] Smoke run both servers with env-only config at LOG_LEVEL=debug
 - [x] Commit + push to main
+
+## Round 2 — hardening
+- [x] Schema: trustProxy, contentSecurityPolicy, passwordMaxAttempts, passwordLockoutMinutes, shutdownTimeout
+- [x] runtime: trust proxy + securityHeaders() middleware; graceful shutdown
+- [x] theme.js / unlock.js static files; ThemeScript → external src; Password page without inline JS, 429 message
+- [x] Failure limiter + wire into unlockHandler / invalidPasswordResponse
+- [x] Upload router: drop its own CSP line (frameAncestors 'none' via securityHeaders)
+- [x] .env.example all defaults uncommented; summary by value
+- [x] npm update + npm audit fix; dotenv quiet
+- [x] Tests: trust proxy parser, CSP header, limiter, shutdown; build/lint/test; smoke with headers + XFF
+- [x] Commit + push

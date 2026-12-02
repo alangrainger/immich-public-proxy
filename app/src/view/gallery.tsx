@@ -52,7 +52,7 @@ export function Gallery (props: GalleryProps) {
   return (
     <html lang="en">
       <head>
-        <ThemeScript/>
+        <ThemeScript src={`/share/static/${ASSET_VERSION}/theme.js`}/>
         <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
         <title>{props.title}</title>
         <meta property="og:title" content={props.title}/>

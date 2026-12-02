@@ -36,6 +36,16 @@ The **App** column says which container reads the variable: IPP, the upload serv
 | `IPP_CUSTOM_INVALID_RESPONSE` | `false` | false \| &lt;status code&gt; \| drop \| &lt;http(s) URL&gt; | Both | Response for invalid requests: false = 404, a status code, drop = close the connection, or a URL to redirect to. |
 | `IPP_RESPONSE_HEADERS` | `{"Cache-Control":"public, max-age=2592000","Access-Control-Allow-Origin":"*"}` | JSON object | Both | Headers sent with photos, videos and static files. |
 
+## Security & runtime
+
+| Variable | Default | Accepts | App | Description |
+|---|---|---|---|---|
+| `IPP_TRUST_PROXY` | `loopback, linklocal, uniquelocal` | false \| true \| &lt;hops&gt; \| loopback, linklocal, uniquelocal, &lt;IP/CIDR&gt;... | Both | Which proxies may set X-Forwarded-For (Express trust proxy). The default trusts private addresses, e.g. cloudflared or Caddy on your LAN/VPN, so logs and rate limits see the real visitor IP. |
+| `IPP_CONTENT_SECURITY_POLICY` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'` | policy string \| false | Both | Content-Security-Policy header for every response. false disables it; any other value replaces the default. |
+| `IPP_PASSWORD_MAX_ATTEMPTS` | `10` | whole number &gt;= 0 | Both | Wrong share passwords allowed per visitor IP per share before unlocking is refused (HTTP 429). 0 = no limit. |
+| `IPP_PASSWORD_LOCKOUT_MINUTES` | `15` | number &gt;= 1 | Both | Window for IPP_PASSWORD_MAX_ATTEMPTS, in minutes; the count resets when it ends. |
+| `IPP_SHUTDOWN_TIMEOUT` | `8` | number &gt;= 0 | Both | Seconds to let in-flight downloads/uploads finish on stop. Keep below Podman/Docker's stop timeout (10 s by default). |
+
 ## Metadata shown to visitors
 
 | Variable | Default | Accepts | App | Description |
@@ -114,6 +124,24 @@ Set `TZ` for local timestamps. Share keys are always shortened in logs, since a 
 | `info` | Startup summary, options you set, shares served, zip downloads, uploads stored. |
 | `debug` | One line per request (method, path, status, time, size, client), full effective config, Immich response bodies, stack traces. |
 | `trace` | Every Immich API call and healthcheck requests. |
+
+## Behind Cloudflare (Tunnel or proxied DNS)
+
+- **Upload size:** Cloudflare caps each request body at 100 MB on Free/Pro plans, tunnels included. If visitors
+  upload through it, set `IPP_UPLOAD_CHUNK_SIZE=90` so larger files are sent in chunks under the cap.
+- **Visitor IP:** Cloudflare passes the visitor address in `X-Forwarded-For`. The default `IPP_TRUST_PROXY` trusts it
+  when cloudflared reaches IPP from loopback or a private address (same host, Podman network, LAN), which is the
+  usual setup; nothing to set. Check with `LOG_LEVEL=debug`: the access log should show public IPs.
+- **HSTS:** enable it at Cloudflare (SSL/TLS → Edge Certificates); IPP only ever sees plain HTTP from the tunnel.
+- **Videos:** set a Cache Rule to bypass cache for `/share/video/*`, or videos may not play.
+
+## Security headers
+
+Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (a share URL is a
+credential, so it is never sent to other sites), `Cross-Origin-Opener-Policy: same-origin`, `X-Frame-Options` and
+the `IPP_CONTENT_SECURITY_POLICY`. The default policy allows scripts only from IPP itself; pages can be framed only
+by IPP's own origin, and upload pages not at all. To embed galleries on another site, replace `frame-ancestors 'self'`
+in the policy with `frame-ancestors https://your-site.example`.
 
 ## Migrating from config.json
 

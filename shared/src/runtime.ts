@@ -1,6 +1,7 @@
 import type { Server } from 'http'
 import type { Express, NextFunction, Request, Response } from 'express-serve-static-core'
 import { ConfigError, loadConfig, logEffectiveConfig } from './config/loader'
+import { getConfigOption, getNumericConfigOption } from './config/access'
 import { enforceMinimumImmichVersion } from './immich/client'
 import { describeError, getLogLevel, isLevelEnabled, log } from './utils/log'
 import { maskPath } from './utils/mask'
@@ -30,6 +31,45 @@ export function bootstrap (component: 'ipp' | 'upload', version: string): void {
   if (!process.env.IMMICH_URL) log.error('IMMICH_URL is not set; every request to Immich will fail.')
   else log.info('Immich API at ' + process.env.IMMICH_URL.replace(/\/*$/, ''))
   logEffectiveConfig(component)
+}
+
+/**
+ * The configured Content-Security-Policy with its `frame-ancestors`
+ * directive set to `frameAncestors` (when given). Empty when the operator
+ * turned CSP off; then a bare `frame-ancestors` policy is still returned for
+ * a caller that asks for one, so framing protection never silently drops.
+ */
+export function contentSecurityPolicy (frameAncestors?: string): string {
+  const configured = String(getConfigOption('ipp.contentSecurityPolicy', '') || '')
+  if (!frameAncestors) return configured
+  if (!configured) return 'frame-ancestors ' + frameAncestors
+  const directives = configured.split(';').map(d => d.trim()).filter(d => d && !/^frame-ancestors\b/i.test(d))
+  return [...directives, 'frame-ancestors ' + frameAncestors].join('; ')
+}
+
+/**
+ * Apply `trust proxy` from IPP_TRUST_PROXY, then add baseline security
+ * headers to every response:
+ *
+ *   X-Content-Type-Options: nosniff      no MIME sniffing of photos/videos
+ *   Referrer-Policy: same-origin         a share URL is a credential; never send it off-site
+ *   Cross-Origin-Opener-Policy: same-origin
+ *   X-Frame-Options: SAMEORIGIN          legacy twin of CSP frame-ancestors
+ *   Content-Security-Policy              IPP_CONTENT_SECURITY_POLICY (default strict, no inline script)
+ *
+ * Routes may override any of these afterwards with `res.set`.
+ */
+export function securityHeaders (app: Express) {
+  app.set('trust proxy', getConfigOption('ipp.trustProxy', 'loopback, linklocal, uniquelocal'))
+  const csp = contentSecurityPolicy()
+  return (_req: Request, res: Response, next: NextFunction) => {
+    res.set('X-Content-Type-Options', 'nosniff')
+    res.set('Referrer-Policy', 'same-origin')
+    res.set('Cross-Origin-Opener-Policy', 'same-origin')
+    res.set('X-Frame-Options', 'SAMEORIGIN')
+    if (csp) res.set('Content-Security-Policy', csp)
+    next()
+  }
 }
 
 /**
@@ -81,10 +121,30 @@ export function listen (app: Express, label: string): Server {
   process.on('unhandledRejection', (reason) => {
     log.error('Unhandled promise rejection: ' + (reason instanceof Error ? (reason.stack || reason.message) : describeError(reason)))
   })
+  /*
+    Graceful stop: refuse new connections, drop idle keep-alives, and give
+    in-flight downloads and uploads IPP_SHUTDOWN_TIMEOUT seconds to finish
+    before exiting. Keep that below the container's stop timeout (Podman and
+    Docker send SIGKILL after 10 s unless StopTimeout / stop_grace_period says
+    otherwise).
+  */
+  let stopping = false
   const shutdown = (signal: string) => {
-    log.info('Received ' + signal + ', shutting down')
-    server.close()
-    process.exit(0)
+    if (stopping) return
+    stopping = true
+    const timeoutMs = Math.max(0, getNumericConfigOption('ipp.shutdownTimeout', 8)) * 1000
+    log.info('Received ' + signal + ', shutting down (waiting up to ' + timeoutMs / 1000 + ' s for open requests)')
+    const timer = setTimeout(() => {
+      log.warn('Shutdown timeout reached; closing remaining connections')
+      server.closeAllConnections()
+      process.exit(0)
+    }, timeoutMs)
+    timer.unref()
+    server.close(() => {
+      log.info('All connections closed')
+      process.exit(0)
+    })
+    server.closeIdleConnections()
   }
   process.on('SIGTERM', () => shutdown('SIGTERM'))
   process.on('SIGINT', () => shutdown('SIGINT'))

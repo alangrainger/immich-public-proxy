@@ -1,33 +1,9 @@
-import { jsonForInlineScript } from '../utils/text'
-
 interface PasswordProps {
   shareKey: string
   notifyInvalidPassword: boolean
   /** Path prefix the app is mounted under, without a trailing slash. Empty at the root. */
   basePath?: string
 }
-
-const submitScript = (unlockUrl: string) => `
-  async function submitForm (formElement) {
-    const formData = new FormData(formElement)
-    try {
-      const res = await fetch(${jsonForInlineScript(unlockUrl)}, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.fromEntries(formData.entries()))
-      })
-      if (res.status === 200) {
-        window.location.reload()
-      }
-    } catch (e) { }
-  }
-
-  document.getElementById('unlock')
-    .addEventListener('submit', function (e) {
-      e.preventDefault()
-      submitForm(this)
-    })
-`
 
 export function Password ({ shareKey, notifyInvalidPassword, basePath = '' }: PasswordProps) {
   return (
@@ -44,7 +20,7 @@ export function Password ({ shareKey, notifyInvalidPassword, basePath = '' }: Pa
           <div class="grid">
             <div></div>
             <div>
-              <form id="unlock" method="post">
+              <form id="unlock" method="post" data-unlock-url={basePath + '/share/unlock'}>
                 <input
                   type="password"
                   name="password"
@@ -54,6 +30,7 @@ export function Password ({ shareKey, notifyInvalidPassword, basePath = '' }: Pa
                   autoFocus
                 />
                 {notifyInvalidPassword && <small>Invalid password</small>}
+                <small id="unlock-message" hidden></small>
                 <input type="hidden" name="key" value={shareKey}/>
                 <button type="submit">
                   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -69,7 +46,7 @@ export function Password ({ shareKey, notifyInvalidPassword, basePath = '' }: Pa
             <div></div>
           </div>
         </main>
-        <script dangerouslySetInnerHTML={{ __html: submitScript(basePath + '/share/unlock') }}/>
+        <script src={basePath + '/share/static/unlock.js'}/>
       </body>
     </html>
   )

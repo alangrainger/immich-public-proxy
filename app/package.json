@@ -23,7 +23,7 @@
   "main": "dist/index.js",
   "bin": "dist/index.js",
   "dependencies": {
-    "@ipp/core": "*",
+    "@ipp/core": "file:../shared",
     "archiver": "^7.0.1",
     "dayjs": "^1.11.13",
     "dotenv": "^16.4.5",

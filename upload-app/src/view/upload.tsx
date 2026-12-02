@@ -31,7 +31,7 @@ export function UploadPage ({ config, basePath, galleryLink, notice }: UploadPag
   return (
     <html lang="en">
       <head>
-        <ThemeScript/>
+        <ThemeScript src={staticPath + '/theme.js'}/>
         <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
         <meta name="robots" content="noindex"/>
         <title>{'Add photos to ' + config.title}</title>

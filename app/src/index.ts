@@ -22,6 +22,7 @@ import {
   accessLog,
   renderPage,
   respondToInvalidRequest,
+  securityHeaders,
   sessionMiddleware,
   setInvalidRequestHandler,
   SharedLink,
@@ -53,6 +54,7 @@ bootstrap('ipp', APP_VERSION)
 setInvalidRequestHandler(ippInvalidRequestHandler)
 
 const app = express()
+app.use(securityHeaders(app))
 app.use(accessLog())
 app.use(sessionMiddleware({ name: 'session' }))
 // For parsing the password unlock form and POSTed JSON payloads

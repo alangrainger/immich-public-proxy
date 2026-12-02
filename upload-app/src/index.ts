@@ -21,6 +21,8 @@ import {
   Password,
   renderPage,
   respondToInvalidRequest,
+  securityHeaders,
+  contentSecurityPolicy,
   sessionMiddleware,
   SharedLink,
   slugLinksDisabled,
@@ -49,6 +51,7 @@ const inProduction = process.env.NODE_ENV === 'production'
 
 const app = express()
 app.disable('x-powered-by')
+app.use(securityHeaders(app))
 app.use(accessLog())
 
 /*
@@ -85,6 +88,8 @@ const healthcheck = healthcheckHandler('upload-ok')
 app.get(['/healthcheck', '/share/healthcheck'], asyncHandler(healthcheck))
 
 const router = Router()
+// IPP's policy (IPP_CONTENT_SECURITY_POLICY) with framing forbidden outright
+const uploadCsp = contentSecurityPolicy("'none'")
 
 for (const dir of ['public', CORE_PUBLIC_DIR]) {
   router.use('/share/static/' + ASSET_VERSION, express.static(dir, { immutable: inProduction, maxAge: inProduction ? '365d' : 0 }))
@@ -95,7 +100,7 @@ for (const dir of ['public', CORE_PUBLIC_DIR]) {
 router.use((_req, res, next) => {
   addNoStoreHeaders(res)
   res.set('X-Frame-Options', 'DENY')
-  res.set('Content-Security-Policy', "frame-ancestors 'none'")
+  res.set('Content-Security-Policy', uploadCsp)
   next()
 })
 router.use(sessionMiddleware({ name: 'upload-session' }))

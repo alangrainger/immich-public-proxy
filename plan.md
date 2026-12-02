@@ -57,3 +57,25 @@
 
 ## Out of scope
 - Changing option semantics or defaults. Client-side (browser) code.
+
+---
+
+# Round 2: hardening (approved: items 1–5, 7 + full-defaults .env.example)
+
+1. **Real client IP** — `IPP_TRUST_PROXY` (default `loopback, linklocal, uniquelocal`). Behind cloudflared or Caddy on a
+   private address, Express takes the visitor IP from `X-Forwarded-For` (rightmost untrusted hop, so a spoofed
+   header from the visitor is ignored). A public peer is never trusted. Fixes the per-visitor upload rate limit and logs.
+2. **Password brute-force limit** — per visitor IP + share: `IPP_PASSWORD_MAX_ATTEMPTS` (10) failures within
+   `IPP_PASSWORD_LOCKOUT_MINUTES` (15) → `POST /share/unlock` answers 429, logged at warn. The session cookie is
+   HMAC-signed with a per-process secret, so a guess can only enter through the unlock route.
+3. **Security headers on every response** — `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`
+   (share URLs are credentials), `Cross-Origin-Opener-Policy: same-origin`, `X-Frame-Options` + CSP
+   `frame-ancestors`. CSP on by default (`IPP_CONTENT_SECURITY_POLICY`, empty disables, any string replaces it):
+   `script-src 'self'` — the two inline scripts (theme, password unlock) move to static files. Upload pages keep
+   their existing stricter `frame-ancestors 'none'`.
+4. **Dependencies** — `npm audit fix` (body-parser high, qs, cross-spawn), in-range minor bumps via `npm update`.
+   archiver 8 (ESM-only) and Express 5 deferred: archiver's glob/minimatch paths are unreachable here.
+5. **Graceful shutdown** — on SIGTERM/SIGINT stop accepting, close idle keep-alives, wait up to
+   `IPP_SHUTDOWN_TIMEOUT` seconds (default 8, inside Podman's 10 s StopTimeout) for in-flight transfers.
+6. **.env.example** — every variable uncommented at its default. Startup summary compares values, not sources,
+   so a full-defaults file reports "using defaults".

@@ -109,6 +109,39 @@ function parseInvalidResponse (raw: string): ParseResult {
   return { ok: false, error: 'expected false, an HTTP status code, drop, or an http(s) URL' }
 }
 
+/**
+ * Express `trust proxy`: false | true | hop count | comma list of
+ * `loopback` / `linklocal` / `uniquelocal` / IPs / CIDRs. Validated here so a
+ * typo warns at startup instead of throwing inside Express.
+ */
+function parseTrustProxy (raw: string): ParseResult {
+  const value = raw.toLowerCase()
+  if (FALSE_WORDS.includes(value) && value !== '0') return { ok: true, value: false }
+  if (value === 'true') return { ok: true, value: true }
+  if (/^\d+$/.test(value)) return { ok: true, value: Number(value) }
+  const parts = raw.split(',').map(p => p.trim()).filter(Boolean)
+  const named = ['loopback', 'linklocal', 'uniquelocal']
+  const ipv4 = /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/
+  const ipv6 = /^[0-9a-f:]+(\/\d{1,3})?$/i
+  const bad = parts.find(p => !named.includes(p.toLowerCase()) && !ipv4.test(p) && !(p.includes(':') && ipv6.test(p)))
+  if (!parts.length || bad) {
+    return { ok: false, error: 'expected false, true, a hop count, or a list of loopback/linklocal/uniquelocal/IPs/CIDRs' + (bad ? ' (bad entry "' + bad + '")' : '') }
+  }
+  return { ok: true, value: parts.join(', ') }
+}
+
+/** Content-Security-Policy: any header value; `false`/`off` (or empty) disables it. */
+function parseCsp (raw: string): ParseResult {
+  if (['false', 'off', 'no'].includes(raw.toLowerCase())) return { ok: true, value: '' }
+  if (/[\r\n]/.test(raw)) return { ok: false, error: 'must be a single line' }
+  return { ok: true, value: raw }
+}
+
+/** The policy IPP sends by default; every page works under it (no inline scripts). */
+export const DEFAULT_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; " +
+  "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
+
 // ---------------------------------------------------------------------------
 // Builders, so each option below is one readable line.
 // ---------------------------------------------------------------------------
@@ -153,6 +186,20 @@ export const OPTIONS: readonly OptionDef[] = [
   }),
   json('ipp.responseHeaders', { 'Cache-Control': 'public, max-age=2592000', 'Access-Control-Allow-Origin': '*' },
     'Headers sent with photos, videos and static files.', 'both'),
+
+  // --- Security & runtime ---
+  option('ipp.trustProxy', 'loopback, linklocal, uniquelocal', 'false | true | <hops> | loopback, linklocal, uniquelocal, <IP/CIDR>...', parseTrustProxy, {
+    app: 'both',
+    description: 'Which proxies may set X-Forwarded-For (Express trust proxy). The default trusts private addresses, ' +
+      'e.g. cloudflared or Caddy on your LAN/VPN, so logs and rate limits see the real visitor IP.'
+  }),
+  option('ipp.contentSecurityPolicy', DEFAULT_CSP, 'policy string | false', parseCsp, {
+    app: 'both',
+    description: 'Content-Security-Policy header for every response. false disables it; any other value replaces the default.'
+  }),
+  num('ipp.passwordMaxAttempts', 10, 'Wrong share passwords allowed per visitor IP per share before unlocking is refused (HTTP 429). 0 = no limit.', { integer: true, min: 0 }, 'both'),
+  num('ipp.passwordLockoutMinutes', 15, 'Window for IPP_PASSWORD_MAX_ATTEMPTS, in minutes; the count resets when it ends.', { min: 1 }, 'both'),
+  num('ipp.shutdownTimeout', 8, 'Seconds to let in-flight downloads/uploads finish on stop. Keep below Podman/Docker\'s stop timeout (10 s by default).', { min: 0 }, 'both'),
 
   // --- Metadata ---
   metadataFlag('description', 'caption', 'Show the asset description as a caption in the lightbox.'),

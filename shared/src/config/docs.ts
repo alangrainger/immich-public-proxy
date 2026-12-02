@@ -6,8 +6,11 @@ import { OPTIONS, OptionDef, RUNTIME_ENV } from './schema'
   shared/tests/configDocs.test.ts fails when the committed files are stale.
 */
 
+const SECURITY = ['ipp.trustProxy', 'ipp.contentSecurityPolicy', 'ipp.passwordMaxAttempts', 'ipp.passwordLockoutMinutes', 'ipp.shutdownTimeout']
+
 const SECTIONS: Array<{ title: string, match: (o: OptionDef) => boolean }> = [
-  { title: 'General', match: o => !/^ipp\.(showMetadata|gallery|lightbox|upload)\./.test(o.path) },
+  { title: 'General', match: o => !SECURITY.includes(o.path) && !/^ipp\.(showMetadata|gallery|lightbox|upload)\./.test(o.path) },
+  { title: 'Security & runtime', match: o => SECURITY.includes(o.path) },
   { title: 'Metadata shown to visitors', match: o => o.path.startsWith('ipp.showMetadata.') },
   { title: 'Gallery', match: o => o.path.startsWith('ipp.gallery.') },
   { title: 'Lightbox', match: o => o.path.startsWith('ipp.lightbox.') },
@@ -67,6 +70,24 @@ export function renderConfigurationMarkdown (): string {
     '| `debug` | One line per request (method, path, status, time, size, client), full effective config, Immich response bodies, stack traces. |',
     '| `trace` | Every Immich API call and healthcheck requests. |',
     '',
+    '## Behind Cloudflare (Tunnel or proxied DNS)',
+    '',
+    '- **Upload size:** Cloudflare caps each request body at 100 MB on Free/Pro plans, tunnels included. If visitors',
+    '  upload through it, set `IPP_UPLOAD_CHUNK_SIZE=90` so larger files are sent in chunks under the cap.',
+    '- **Visitor IP:** Cloudflare passes the visitor address in `X-Forwarded-For`. The default `IPP_TRUST_PROXY` trusts it',
+    '  when cloudflared reaches IPP from loopback or a private address (same host, Podman network, LAN), which is the',
+    '  usual setup; nothing to set. Check with `LOG_LEVEL=debug`: the access log should show public IPs.',
+    '- **HSTS:** enable it at Cloudflare (SSL/TLS → Edge Certificates); IPP only ever sees plain HTTP from the tunnel.',
+    '- **Videos:** set a Cache Rule to bypass cache for `/share/video/*`, or videos may not play.',
+    '',
+    '## Security headers',
+    '',
+    'Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (a share URL is a',
+    'credential, so it is never sent to other sites), `Cross-Origin-Opener-Policy: same-origin`, `X-Frame-Options` and',
+    'the `IPP_CONTENT_SECURITY_POLICY`. The default policy allows scripts only from IPP itself; pages can be framed only',
+    'by IPP\'s own origin, and upload pages not at all. To embed galleries on another site, replace `frame-ancestors \'self\'`',
+    'in the policy with `frame-ancestors https://your-site.example`.',
+    '',
     '## Migrating from config.json',
     '',
     'Each JSON key becomes its dotted path in upper snake case: `ipp.gallery.singleImage` → `IPP_GALLERY_SINGLE_IMAGE`,',
@@ -83,21 +104,29 @@ export function renderConfigurationMarkdown (): string {
 export function renderEnvExample (): string {
   const out: string[] = [
     '# Generated from shared/src/config/schema.ts by `npm run docs:config`. See CONFIGURATION.md.',
-    '# Every option is shown commented out at its default; uncomment what you change.',
+    '# Every variable is set to its default, so this file changes nothing until you edit a value.',
+    '# Works as a Podman/Docker --env-file, Quadlet EnvironmentFile=, compose env_file, or .env.',
+    '# Values are literal: no quotes, no escaping. JSON stays on one line.',
     '',
     '# --- Runtime ---',
+    '# Required: Immich as reached from inside the container',
     'IMMICH_URL=http://immich_server:2283',
-    '# PUBLIC_BASE_URL=https://photos.example.com',
-    '# IPP_PORT=3000',
-    '# LOG_LEVEL=info',
-    '# TZ=America/New_York',
+    '# Public URL of IPP for link previews; empty = derived from each request',
+    'PUBLIC_BASE_URL=',
+    'IPP_PORT=3000',
+    '# error | warn | info | debug | trace',
+    'LOG_LEVEL=info',
+    '# Log timestamp time zone, e.g. America/New_York',
+    'TZ=UTC',
+    '# Only for the tag-uploads CLI in the upload container',
+    '# IMMICH_API_KEY=',
     ''
   ]
   for (const section of SECTIONS) {
     out.push('# --- ' + section.title + ' ---')
     for (const o of OPTIONS.filter(section.match)) {
       out.push('# ' + o.description + ' [' + o.accepts + ']')
-      out.push('# ' + o.env + '=' + envDefault(o))
+      out.push(o.env + '=' + envDefault(o))
     }
     out.push('')
   }
