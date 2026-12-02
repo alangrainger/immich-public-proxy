@@ -45,12 +45,14 @@ An optional second container, the upload service, lets visitors add photos to a 
 | `ghcr.io/upmcplanetracker/immich-public-proxy-upload:latest` | Optional visitor upload service |
 
 Built by `.github/workflows/ci.yaml`: one build per image, linux/amd64, pushed to GHCR with the repository's
-`GITHUB_TOKEN`. A push to `main` publishes `latest`, the package version, and `sha-<short>`. Pushes that only change
-`*.md`, `.env.example` or `LICENSE` don't build. A `v*` tag publishes `X.Y.Z`, `X.Y` and `sha-<short>`. You can also
-run it by hand from the Actions tab.
+`GITHUB_TOKEN`. Pushing commits never builds anything. Only these do:
+
+- **Pushing a `v*` tag** (a release) publishes `X.Y.Z`, `X.Y`, `latest` and `sha-<short>`.
+- **Running it by hand** (Actions tab → Build and publish Docker images → Run workflow) builds the chosen branch as
+  `edge` and `sha-<short>`, for testing. `latest` and the version tags are left alone.
 
 **Versions.** This fork has its own version line, starting at 1.0.0. It was forked from upstream 4.2.0, and the two
-are unrelated. The running app reports the release (`1.0.1`), or `<version>-<sha>` for builds from `main`, in its
+are unrelated. The running app reports the release (`1.0.1`), or `<version>-<sha>` for a manual build, in its
 startup log. Static files are cache-busted with that version, so every build gets fresh CSS and JS.
 
 To release:
@@ -63,8 +65,8 @@ git tag v1.0.2 && git push origin v1.0.2
 
 **Dependabot** (`.github/dependabot.yml`) opens weekly PRs on Mondays for npm, the Docker base image and GitHub
 Actions. Minor and patch updates are grouped, one PR per ecosystem; majors get their own PR. CI doesn't run on PRs,
-so run `npm ci && npm test` locally (or check out the PR branch) before merging. Merging to `main` publishes
-`latest`.
+so run `npm ci && npm test` locally (or check out the PR branch) before merging. Merging doesn't build; the update
+ships with your next release tag.
 
 ## Quick start
 

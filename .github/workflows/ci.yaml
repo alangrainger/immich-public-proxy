@@ -1,18 +1,12 @@
 name: Build and publish Docker images
 
-# amd64 only, GHCR only. Builds on every push to main (code changes), on
-# version tags, and on demand.
+# amd64 only, GHCR only. Never runs on a plain push: only when a v* tag is
+# pushed (a release) or when started by hand from the Actions tab.
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
     tags:
       - 'v*'
-    paths-ignore:
-      - '**.md'
-      - '.env.example'
-      - 'LICENSE'
 
 concurrency:
   group: docker-${{ github.ref }}
@@ -75,11 +69,13 @@ jobs:
         with:
           images: ${{ matrix.image }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=${{ env.PACKAGE_VERSION }},enable={{is_default_branch}}
-            type=sha,format=short
+            # Release (v* tag): X.Y.Z, X.Y, latest, sha-<short>
+            # Manual run: edge, sha-<short> (latest and versions untouched)
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ github.ref_type == 'tag' }}
+            type=raw,value=edge,enable=${{ github.ref_type != 'tag' }}
+            type=sha,format=short
 
       - name: Build and push
         uses: docker/build-push-action@v6
