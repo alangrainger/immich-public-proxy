@@ -1,88 +1,197 @@
-# Immich Public Proxy
+# Immich Public Proxy (fork)
 
-<p align="center" width="100%">
-<img src="app/public/images/ipp.svg" width="180" height="180">
-</p>
+This is a fork of **[Immich Public Proxy](https://github.com/alangrainger/immich-public-proxy)** by
+**[Alan Grainger](https://github.com/alangrainger)**. All of the original design and nearly all of the code are his.
+If you want the supported version, use his. Upstream docs: https://docs.ipp.nz
 
-<p align="center" width="100%">
-<a href="https://hub.docker.com/r/alangrainger/immich-public-proxy/tags">
-    <img alt="Docker pulls" src="https://badgen.net/docker/pulls/alangrainger/immich-public-proxy?icon=docker&label=docker%20pulls&color=green&scale=1.1"></a>
-<a href="https://github.com/alangrainger/immich-public-proxy/releases/latest">
-    <img alt="Latest release" src="https://badgen.net/github/tag/alangrainger/immich-public-proxy?scale=1.1&label=release"></a>
-<a href="https://demo.ipp.nz/s/demo-gallery"><img alt="Open demo gallery" src="https://badgen.net/static/↗🖼️/live%20demo/green?scale=1.1"></a>
-</p>
+**This fork is 100% AI-coded.** Every change here was written by an AI assistant (Claude) at my direction, then
+built and tested before it was committed. Review it before trusting it with anything that matters. Problems with this
+fork belong here, not upstream.
 
-Share your Immich photos and albums in a safe way without exposing your Immich instance to the public.
+## What it does
 
-> **About this fork** ([upmcplanetracker/immich-public-proxy](https://github.com/upmcplanetracker/immich-public-proxy))
->
-> - **No JSON config.** Every option is an environment variable, e.g. `IPP_GALLERY_SINGLE_IMAGE=true`.
->   Full list with defaults: **[CONFIGURATION.md](CONFIGURATION.md)**; starter file: [.env.example](.env.example).
->   `CONFIG` / `IPP_CONFIG` are rejected at startup so an old config can't be silently ignored.
-> - **Better logs.** `LOG_LEVEL=error|warn|info|debug|trace`, local-time timestamps via `TZ`, component tags,
->   share keys masked, a per-request access log at `debug`. See [Logging](CONFIGURATION.md#logging).
-> - **Images:** `ghcr.io/upmcplanetracker/immich-public-proxy` and `…-upload`, linux/amd64 only.
->
-> Guides on docs.ipp.nz still apply, except that config examples there use JSON: convert each key with
-> the table in [CONFIGURATION.md](CONFIGURATION.md#migrating-from-configjson).
+Immich Public Proxy (IPP) sits between the internet and your Immich server and serves only what you have shared with a
+public link in Immich. Immich itself stays private. IPP needs no API key and stores nothing. Sharing is still managed
+in Immich: create a shared link there, and IPP serves it as a gallery at `https://your-ipp-host/share/<key>`.
 
-**This does not need an API key, or any privileged access to Immich.** Setup takes less than a minute, and you never need to touch it again as all of your sharing stays managed within Immich.
+An optional second container, the upload service, lets visitors add photos to a share that allows public uploads
+(for example, guests at a wedding).
 
-See a [Live demo gallery](https://demo.ipp.nz/s/demo-gallery) serving straight out of my own Immich instance.
+## What is different in this fork
 
-<p align="center" width="100%">
-<img src="https://raw.githubusercontent.com/alangrainger/immich-public-proxy/main/docs/public/screenshot.webp" width="602" height="414" border="1px solid white">
-</p>
+- **Configuration is environment variables only.** There is no `config.json`. Every option has a variable, such as
+  `IPP_GALLERY_SINGLE_IMAGE=true`. Invalid values log a warning and fall back to the default. Unknown `IPP_*`
+  variables are reported with a "did you mean" suggestion. A leftover `CONFIG` or `IPP_CONFIG` variable stops the
+  container at startup, so an old config is never silently ignored.
+- **Logging rewritten.** Levels are `LOG_LEVEL=error|warn|info|debug|trace`. Timestamps use local time (set `TZ`),
+  with milliseconds and the UTC offset. Each line has a component tag (`[immich]`, `[share]`, `[zip]`, `[upload]`,
+  `[http]`). Share keys are always shortened in logs. `debug` adds a per-request access log.
+- **Security hardening:**
+  - Real visitor IPs behind a reverse proxy (`IPP_TRUST_PROXY`).
+  - A wrong-password lockout per visitor and share.
+  - A strict Content-Security-Policy, with no inline scripts.
+  - `nosniff`, `Referrer-Policy: same-origin` and framing protection.
+  - Dependencies patched.
+- **Graceful shutdown.** In-flight downloads and uploads get a few seconds to finish when the container stops.
+- **Images:** linux/amd64 only, published to GHCR. No Docker Hub, no arm64.
+- **Removed:** the VitePress docs site and its CI checks. Configuration is documented in
+  [CONFIGURATION.md](CONFIGURATION.md).
 
-## About this project
+## Images
 
-[Immich](https://github.com/immich-app/immich) is a wonderful bit of software, but since it holds all your private photos it's
-best to keep it fully locked down. This presents a problem when you want to share a photo or a gallery with someone.
+| Image | Purpose |
+|---|---|
+| `ghcr.io/upmcplanetracker/immich-public-proxy:latest` | The proxy (gallery, downloads, password pages) |
+| `ghcr.io/upmcplanetracker/immich-public-proxy-upload:latest` | Optional visitor upload service |
 
-**Immich Public Proxy** provides a barrier of security between the public and Immich, and _only_ allows through requests
-which you have publicly shared. It is stateless, needs no API key, and knows nothing about your Immich instance beyond
-what you have shared.
-
-Read more in the [Introduction](https://docs.ipp.nz/introduction), including
-[why not just expose Immich's `/share/` path](https://docs.ipp.nz/introduction#why-not-expose-immich-directly).
-
-Visitors can optionally add their own photos and videos to a share, for example guests at a wedding. See
-**[Let visitors send photos back](https://docs.ipp.nz/visitor-uploads)**.
+Every push to `main` publishes `latest`, the package version, and `sha-<short>`. Tags named `v*` publish semver tags.
 
 ## Quick start
 
-1. Download the [docker-compose.yml](docker-compose.yml) file.
-2. Set `IMMICH_URL` to the local (not public) URL of your Immich server, and `PUBLIC_BASE_URL` to the public URL of IPP.
-3. Run `docker-compose up -d` and check that `https://photos.example.com/share/healthcheck` responds.
-4. In Immich's **Server Settings**, set the "External domain" to your IPP URL. Every link Immich generates from now on
-   points at the proxy.
+1. Copy [.env.example](.env.example) to `ipp.env`. Every variable in it is already set to its default. Change
+   `IMMICH_URL` to Immich's address as seen from the container (not your public URL), and set `TZ`.
+2. Run the container with that file (Quadlet, compose or `podman run`; examples below).
+3. Put it behind your reverse proxy and check that `https://your-ipp-host/share/healthcheck` returns `ok`.
+4. In Immich, go to **Administration → Settings → Server Settings** and set **External domain** to your IPP URL.
+   Share links Immich creates from then on point at IPP.
 
-If you use Cloudflare, set your `/share/video/*` path to Bypass Cache or videos may not play.
+### Podman Quadlet (rootless)
 
-Full instructions, including Kubernetes: **[Installation](https://docs.ipp.nz/installation)**.
+`~/.config/containers/systemd/immich-public-proxy.container`:
 
-## Documentation
+```ini
+[Unit]
+Description=Immich Public Proxy
 
-Everything is at **[docs.ipp.nz](https://docs.ipp.nz)**:
+[Container]
+Image=ghcr.io/upmcplanetracker/immich-public-proxy:latest
+ContainerName=immich-public-proxy
+EnvironmentFile=%h/immich-public-proxy/ipp.env
+PublishPort=3000:3000
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+HealthCmd=curl -sf -m 4 http://localhost:3000/share/healthcheck -o /dev/null || exit 1
+HealthStartPeriod=10s
+AutoUpdate=registry
+# Give IPP_SHUTDOWN_TIMEOUT (default 8 s) room to finish open transfers
+StopTimeout=15
 
-- [Installation](https://docs.ipp.nz/installation) and [Sharing from Immich](https://docs.ipp.nz/how-to-use)
-- Configuration for this fork: **[CONFIGURATION.md](CONFIGURATION.md)** (environment variables only)
-- Guides: [let visitors send photos back](https://docs.ipp.nz/visitor-uploads),
-  [single domain with Immich](https://docs.ipp.nz/running-on-single-domain),
-  [redirect your root domain to a share](https://docs.ipp.nz/redirect-root-to-share),
-  [securing Immich with mTLS](https://docs.ipp.nz/securing-immich-with-mtls)
-- [Troubleshooting](https://docs.ipp.nz/troubleshooting)
+[Service]
+Restart=always
 
-## Feature requests
+[Install]
+WantedBy=default.target
+```
 
-You can [add feature requests here](https://github.com/alangrainger/immich-public-proxy/discussions/categories/feature-requests?discussions_q=is%3Aopen+category%3A%22Feature+Requests%22+sort%3Atop).
+Then run `systemctl --user daemon-reload && systemctl --user start immich-public-proxy`.
 
-IPP has **read-only** access to Immich and stores nothing: anything that needs an API key, modifies Immich, or would
-require storing a share key won't be considered. Visitor uploads are the one write path, and they live in their own
-optional container. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full list.
+### Docker / Podman Compose
 
-## Thanks
+See [docker-compose.yml](docker-compose.yml). Use `env_file: ipp.env` or list the variables under `environment:`.
 
-The gallery lightbox, with its zoom, swipe and keyboard navigation, is **[PhotoSwipe](https://photoswipe.com/)** by
-[Dmytro Semenov](https://github.com/dimsemenov). It is a superb piece of work, MIT licensed, and IPP would be a much
-poorer viewer without it. If you find it useful, consider [sponsoring the project](https://github.com/sponsors/dimsemenov).
+### Upload service (optional)
+
+Run `immich-public-proxy-upload` the same way, with its own port (for example, `3001:3000`) and the same
+`IMMICH_URL` and `PUBLIC_BASE_URL`. Its healthcheck is `http://localhost:3000/healthcheck`. Your reverse proxy
+should route `/upload/*` on the IPP hostname to it. IPP's `IPP_UPLOAD_URL` defaults to `/upload`, and the gallery
+only shows the "Add photos" button when that path answers.
+
+The container also includes a CLI that tags visitor uploads in Immich by the name in their filename. It needs an
+Immich API key:
+
+```sh
+podman exec -e IMMICH_API_KEY=<key> ipp-upload node dist/tag-uploads.js          # dry run
+podman exec -e IMMICH_API_KEY=<key> ipp-upload node dist/tag-uploads.js --apply
+```
+
+## Configuration
+
+Everything is an environment variable. The full reference, with defaults, accepted values and which container reads
+each one, is in **[CONFIGURATION.md](CONFIGURATION.md)**. Both files are generated from
+`shared/src/config/schema.ts`, so they can't drift from the code.
+
+The variables you are most likely to set:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `IMMICH_URL` | (required) | Immich as reached from inside the container |
+| `PUBLIC_BASE_URL` | from request | Public URL of IPP, used for link-preview images |
+| `TZ` | `UTC` | Time zone for log timestamps |
+| `LOG_LEVEL` | `info` | `error`, `warn`, `info`, `debug` or `trace` |
+| `IPP_ALLOW_DOWNLOAD` | `0` | 0 = no download buttons, 1 = follow each share's Immich setting, 2 = always |
+| `IPP_GALLERY_GROUP_BY_DATE` | `false` | `false`, `month` or `day` |
+| `IPP_SHOW_METADATA_*` | all `false` | Per-field EXIF and location info shown to visitors |
+| `IPP_TRUST_PROXY` | private ranges | Which proxies may supply the visitor IP |
+| `IPP_PASSWORD_MAX_ATTEMPTS` | `10` | Wrong passwords per visitor per share before lockout |
+| `IPP_CONTENT_SECURITY_POLICY` | strict | `false` disables it; any other value replaces it |
+| `IPP_UPLOAD_MAX_FILE_SIZE` | `500` | Largest visitor upload, in MB |
+
+To migrate from upstream's `config.json`, write each JSON path in upper snake case: `ipp.gallery.singleImage` becomes
+`IPP_GALLERY_SINGLE_IMAGE`, and `ipp.upload.maxFileSize` becomes `IPP_UPLOAD_MAX_FILE_SIZE`.
+
+## Reverse proxy notes
+
+- **VPS over WireGuard:** use the VPS proxy's `reverse_proxy` (Caddy) or `proxy_pass` (nginx) to IPP's tunnel
+  address. Don't DNAT the port straight through, or every visitor shows up as the VPS. With `LOG_LEVEL=debug`, the
+  `[http]` lines should show public visitor IPs.
+- **Cloudflare:** request bodies are capped at 100 MB, so set `IPP_UPLOAD_CHUNK_SIZE=90` for uploads. Bypass the
+  cache for `/share/video/*`.
+- **HSTS** belongs on the proxy in front, since IPP only ever sees plain HTTP.
+
+Details are in [CONFIGURATION.md](CONFIGURATION.md#behind-a-vps-reverse-proxy-over-wireguard).
+
+## Packages
+
+The repository is an npm workspace with three packages:
+
+| Package | Path | What it is |
+|---|---|---|
+| `@ipp/core` | `shared/` | Shared code: Immich client, config schema and loader, logging, sessions, security headers, page rendering |
+| `immich-public-proxy` | `app/` | The proxy: share pages, gallery, lightbox, assets, zip downloads |
+| `immich-public-proxy-upload` | `upload-app/` | The upload service and the `tag-uploads` CLI |
+
+Runtime dependencies (nothing else ships in the images):
+
+| Dependency | Used for |
+|---|---|
+| `express` 4 | HTTP server and routing |
+| `cookie-session` | Signed session cookie holding encrypted share passwords (1 hour) |
+| `preact`, `preact-render-to-string` | Server-rendered HTML pages |
+| `archiver` 7 | Streaming "download all" zip files |
+| `dayjs` | Dates and log timestamps |
+| `dotenv` | Optional `.env` file in the working directory |
+| `tslib` | TypeScript helpers |
+
+Vendored in the browser: [PhotoSwipe](https://photoswipe.com/) (lightbox), thumbhash (blurred placeholders) and
+Pico CSS (password page).
+
+Build and test tools: TypeScript 5, Vitest, ESLint, tsx and concurrently.
+
+## Development
+
+Requires Node 22 or newer and npm 11. The lockfile is generated with npm 11, because npm 10 crashes on this workspace.
+
+```sh
+npm ci
+npm run build          # shared, app, upload-app
+npm test               # unit tests for all three packages
+npm run lint
+npm run docs:config    # regenerate CONFIGURATION.md and .env.example after changing the schema
+npm run dev            # watch mode for everything
+```
+
+To add an option, add one entry to `shared/src/config/schema.ts`, read it with `getConfigOption('ipp.x.y')`, and
+run `npm run docs:config`. A test fails if the docs are stale. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
+codebase layout.
+
+## CI
+
+`.github/workflows/ci.yaml` builds both images for linux/amd64 and pushes them to GHCR. It uses a single job with no
+QEMU, no Docker Hub and no attestations. It runs on pushes to `main`, on `v*` tags, and on manual dispatch.
+
+## License
+
+AGPL-3.0, the same as upstream. See [LICENSE](LICENSE).
+
+Credit again to Alan Grainger for Immich Public Proxy, and to Dmytro Semenov for PhotoSwipe.
