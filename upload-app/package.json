@@ -1,6 +1,6 @@
 {
   "name": "immich-public-proxy-upload",
-  "version": "4.2.0",
+  "version": "1.0.1",
   "private": true,
   "scripts": {
     "predev": "tsc -b ../shared",
@@ -12,13 +12,17 @@
     "test:container": "podman build --build-arg PACKAGE_VERSION=$(npm pkg get version | xargs) --format docker -f ../Dockerfile.upload -t immich-proxy-upload-test .. && podman run -it -p=3001:3000 --env-file .env -e IPP_PORT=3000 --restart=always immich-proxy-upload-test",
     "start": "node dist/index.js"
   },
-  "author": "Alan Grainger",
+  "author": "upmcplanetracker",
+  "contributors": [
+    "Alan Grainger (original author, https://github.com/alangrainger/immich-public-proxy)"
+  ],
   "license": "AGPL-3.0",
   "description": "Lets visitors of an Immich Public Proxy share send photos and videos back to it.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/alangrainger/immich-public-proxy.git"
+    "url": "https://github.com/upmcplanetracker/immich-public-proxy.git"
   },
+  "homepage": "https://github.com/upmcplanetracker/immich-public-proxy",
   "main": "dist/index.js",
   "dependencies": {
     "@ipp/core": "file:../shared",

@@ -41,8 +41,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Get version from package.json
-        run: echo "PACKAGE_VERSION=$(jq -r '.version' app/package.json)" >> "$GITHUB_ENV"
+      # PACKAGE_VERSION: from package.json, used for the version image tag.
+      # APP_VERSION: what the app reports and uses to cache-bust static files,
+      # so it must change on every build: the tag on a release (v1.2.3 -> 1.2.3),
+      # otherwise <package version>-<short sha>.
+      - name: Work out versions
+        run: |
+          PACKAGE_VERSION=$(jq -r '.version' app/package.json)
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            APP_VERSION="${GITHUB_REF_NAME#v}"
+            if [ "${APP_VERSION}" != "${PACKAGE_VERSION}" ]; then
+              echo "::warning::Tag ${GITHUB_REF_NAME} does not match package.json ${PACKAGE_VERSION}; run 'npm run bump -- ${APP_VERSION}' next time"
+            fi
+          else
+            APP_VERSION="${PACKAGE_VERSION}-${GITHUB_SHA::7}"
+          fi
+          echo "PACKAGE_VERSION=${PACKAGE_VERSION}" >> "$GITHUB_ENV"
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -75,7 +90,7 @@ jobs:
           push: true
           provenance: false
           build-args: |
-            PACKAGE_VERSION=${{ env.PACKAGE_VERSION }}
+            PACKAGE_VERSION=${{ env.APP_VERSION }}
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}

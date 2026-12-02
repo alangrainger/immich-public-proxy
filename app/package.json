@@ -1,6 +1,6 @@
 {
   "name": "immich-public-proxy",
-  "version": "4.2.0",
+  "version": "1.0.1",
   "scripts": {
     "predev": "tsc -b ../shared",
     "dev": "concurrently -n core,server,client -c magenta,blue,green \"tsc -b -w --preserveWatchOutput ../shared\" \"tsx watch src/index.ts\" \"tsc -w -p tsconfig.client.json\"",
@@ -13,13 +13,17 @@
     "test:container": "podman build --build-arg PACKAGE_VERSION=$(npm pkg get version | xargs) --format docker -t immich-proxy-test .. && podman run -it -p=3000:3000 --env-file .env --restart=always immich-proxy-test",
     "start": "node dist/index.js"
   },
-  "author": "Alan Grainger",
+  "author": "upmcplanetracker",
+  "contributors": [
+    "Alan Grainger (original author, https://github.com/alangrainger/immich-public-proxy)"
+  ],
   "license": "AGPL-3.0",
   "description": "Share your Immich photos and albums in a safe way without exposing your Immich instance to the public.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/alangrainger/immich-public-proxy.git"
+    "url": "https://github.com/upmcplanetracker/immich-public-proxy.git"
   },
+  "homepage": "https://github.com/upmcplanetracker/immich-public-proxy",
   "main": "dist/index.js",
   "bin": "dist/index.js",
   "dependencies": {
