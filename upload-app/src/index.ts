@@ -2,7 +2,7 @@
 
 import 'dotenv/config'
 import express, { RequestHandler, Router } from 'express'
-import { Request, Response } from 'express-serve-static-core'
+import { Response } from 'express-serve-static-core'
 import { h } from 'preact'
 import {
   addNoStoreHeaders,
@@ -21,10 +21,13 @@ import {
   Password,
   renderPage,
   respondToInvalidRequest,
+  RouteParams,
+  RouteRequest,
   securityHeaders,
   contentSecurityPolicy,
   sessionMiddleware,
   SharedLink,
+  shareTypeParam,
   slugLinksDisabled,
   title,
   unlockHandler
@@ -116,7 +119,7 @@ type ShareResolution =
   | { ok: false, reason: string, passwordRequired?: boolean }
 
 /** Validate the share in the URL against Immich, with the password from the session cookie. */
-async function resolveShare (req: Request): Promise<ShareResolution> {
+async function resolveShare (req: RouteRequest): Promise<ShareResolution> {
   const keyType = getKeyTypeFromShare(req.params.shareType)
   if (slugLinksDisabled(keyType)) return { ok: false, reason: 'Slug links are disabled (IPP_ALLOW_SLUG_LINKS=false)' }
   if (!isKey(req.params.key)) return { ok: false, reason: 'Invalid key for ' + req.path }
@@ -127,8 +130,8 @@ async function resolveShare (req: Request): Promise<ShareResolution> {
 }
 
 /** Route handlers for an upload request: run `handler` once the share resolves, else answer with the 404 policy. */
-function forUpload (handler: (req: Request, res: Response, link: SharedLink, keyType: KeyType) => unknown): RequestHandler[] {
-  return [decodeCookie, asyncHandler(async (req, res) => {
+function forUpload (handler: (req: RouteRequest, res: Response, link: SharedLink, keyType: KeyType) => unknown): RequestHandler<RouteParams>[] {
+  return [shareTypeParam, decodeCookie, asyncHandler(async (req, res) => {
     const resolved = await resolveShare(req)
     if (!resolved.ok) {
       respondToInvalidRequest(res, 404, resolved.reason)
@@ -141,7 +144,7 @@ function forUpload (handler: (req: Request, res: Response, link: SharedLink, key
 /*
   [ROUTE] Upload page, or the password page for a locked share
 */
-router.get('/:shareType(share|s)/:key', decodeCookie, asyncHandler(async (req, res) => {
+router.get('/:shareType/:key', shareTypeParam, decodeCookie, asyncHandler(async (req, res) => {
   const key = req.params.key
   const resolved = await resolveShare(req)
   if (!resolved.ok && resolved.passwordRequired) {
@@ -176,15 +179,15 @@ router.post('/share/unlock', bodyDeadline(10_000), express.json({ limit: '10kb' 
 /*
   [ROUTE] One file from a visitor, streamed to Immich
 */
-router.post('/:shareType(share|s)/:key/upload', forUpload(receiveUpload))
+router.post('/:shareType/:key/upload', forUpload(receiveUpload))
 
 /*
   [ROUTES] A large file in chunks, when `ipp.upload.chunkSize` is set; see `chunked.ts`
 */
 if (chunked) {
-  router.post('/:shareType(share|s)/:key/upload/start', forUpload(chunked.start))
-  router.put('/:shareType(share|s)/:key/upload/:id', forUpload(chunked.chunk))
-  router.delete('/:shareType(share|s)/:key/upload/:id', forUpload(chunked.cancel))
+  router.post('/:shareType/:key/upload/start', forUpload(chunked.start))
+  router.put('/:shareType/:key/upload/:id', forUpload(chunked.chunk))
+  router.delete('/:shareType/:key/upload/:id', forUpload(chunked.cancel))
 }
 
 /*
@@ -199,7 +202,7 @@ app.use('/', router)
 /*
   [ROUTE] Everything else, including `/`, gets the 404 policy
 */
-app.all('*', (req, res) => {
+app.all('/{*path}', (req, res) => {
   addNoStoreHeaders(res)
   respondToInvalidRequest(res, 404, 'Invalid route ' + req.path)
 })

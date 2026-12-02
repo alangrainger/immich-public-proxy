@@ -56,11 +56,54 @@ export function healthcheckHandler (body: string) {
 export const healthcheck = healthcheckHandler('ok')
 
 /**
+ * Route parameters as IPP's routes see them. Express 5 types every parameter
+ * as `string | string[]` because a wildcard (`*name`) yields an array; no IPP
+ * route uses a wildcard parameter, so each value is a single string (or
+ * absent, for an optional `{/:name}` segment).
+ */
+export type RouteParams = { [name: string]: string }
+
+/** A request reaching one of IPP's routes; see `RouteParams`. */
+export type RouteRequest = Request<RouteParams>
+
+/**
  * Wrap an async route handler so a rejected promise is passed to Express's
  * error chain (and on to `errorHandler`).
  */
-export function asyncHandler (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+export function asyncHandler (fn: (req: RouteRequest, res: Response, next: NextFunction) => Promise<unknown>) {
+  return (req: RouteRequest, res: Response, next: NextFunction): void => {
     fn(req, res, next).catch(next)
   }
+}
+
+/**
+ * Restrict a route parameter to a set of values. Express 5 route paths can no
+ * longer do this inline (Express 4's `/:shareType(share|s)`), so the route
+ * declares a plain `:shareType` and puts this first in its handler list.
+ * A value outside `allowed` skips the rest of the route with `next('route')`,
+ * so matching carries on exactly as if the path had not matched. With
+ * `optional`, an absent parameter (an unused `{/:name}` segment) passes too.
+ */
+export function paramIn (name: string, allowed: readonly string[], optional = false) {
+  return (req: RouteRequest, _res: Response, next: NextFunction): void => {
+    const value = req.params[name] as string | undefined
+    if (value === undefined ? optional : allowed.includes(value)) {
+      next()
+    } else {
+      next('route')
+    }
+  }
+}
+
+/** `/:shareType` restricted to the two share URL forms: `/share/<key>` and `/s/<slug>`. */
+export const shareTypeParam = paramIn('shareType', ['share', 's'])
+
+/**
+ * Escape a literal path for use as an Express 5 route path, whose syntax
+ * (path-to-regexp 8) reserves `:`, `*`, `?`, `+`, `!`, `(`, `)`, `[`, `]`,
+ * `{`, `}` and `\`. For paths built from configuration, such as the upload
+ * service's healthcheck probe, so an unusual character cannot break routing.
+ */
+export function escapeRoutePath (path: string): string {
+  return path.replace(/[:*?+!()[\]{}\\]/g, '\\$&')
 }

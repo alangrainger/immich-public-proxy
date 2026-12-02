@@ -48,7 +48,7 @@ export function sessionMiddleware ({ name, path = '/' }: SessionOptions) {
  */
 export function decodeCookie (req: Request, _res: Response, next: NextFunction) {
   const shareKey = req.params.key
-  const session = req.session?.[shareKey]
+  const session = typeof shareKey === 'string' ? req.session?.[shareKey] : undefined
   if (shareKey && session?.iv && session?.cr) {
     try {
       const payload = JSON.parse(decrypt({

@@ -52,15 +52,15 @@ Built by `.github/workflows/ci.yaml`: one build per image, linux/amd64, pushed t
   `edge` and `sha-<short>`, for testing. `latest` and the version tags are left alone.
 
 **Versions.** This fork has its own version line, starting at 1.0.0. It was forked from upstream 4.2.0, and the two
-are unrelated. The running app reports the release (`1.0.1`), or `<version>-<sha>` for a manual build, in its
+are unrelated. The running app reports the release (`1.0.2`), or `<version>-<sha>` for a manual build, in its
 startup log. Static files are cache-busted with that version, so every build gets fresh CSS and JS.
 
 To release:
 
 ```sh
-npm run bump -- 1.0.2        # sets all three package.json files + lockfile
-git commit -am "Release 1.0.2" && git push
-git tag v1.0.2 && git push origin v1.0.2
+npm run bump -- 1.0.3        # sets all three package.json files + lockfile
+git commit -am "Release 1.0.3" && git push
+git tag v1.0.3 && git push origin v1.0.3
 ```
 
 **Dependabot** (`.github/dependabot.yml`) opens weekly PRs on Mondays for npm, the Docker base image and GitHub
@@ -219,10 +219,10 @@ Runtime dependencies (nothing else ships in the images):
 
 | Dependency | Used for |
 |---|---|
-| `express` 4 | HTTP server and routing |
+| `express` 5 | HTTP server and routing |
 | `cookie-session` | Signed session cookie holding encrypted share passwords (1 hour) |
-| `preact`, `preact-render-to-string` | Server-rendered HTML pages |
-| `archiver` 7 | Streaming "download all" zip files |
+| `preact` 11, `preact-render-to-string` | Server-rendered HTML pages |
+| `archiver` 8 | Streaming "download all" zip files |
 | `dayjs` | Dates and log timestamps |
 | `dotenv` | Optional `.env` file in the working directory |
 | `tslib` | TypeScript helpers |
@@ -230,11 +230,11 @@ Runtime dependencies (nothing else ships in the images):
 Vendored in the browser: [PhotoSwipe](https://photoswipe.com/) (lightbox), thumbhash (blurred placeholders) and
 Pico CSS (password page).
 
-Build and test tools: TypeScript 5, Vitest, ESLint, tsx and concurrently.
+Build and test tools: TypeScript 6, Vitest 5, ESLint with typescript-eslint 8, tsx and concurrently.
 
 ## Development
 
-Requires Node 22 or newer and npm 11. The lockfile is generated with npm 11, because npm 10 crashes on this workspace.
+Requires Node 22.12 or newer (archiver 8 is ESM-only and is loaded with `require(esm)`) and npm 11. The lockfile is generated with npm 11, because npm 10 crashes on this workspace.
 
 ```sh
 npm ci

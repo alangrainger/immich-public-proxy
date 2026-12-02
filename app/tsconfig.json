@@ -1,15 +1,15 @@
 {
   "compilerOptions": {
-    "baseUrl": "src",
+    "rootDir": "src",
     "outDir": "dist",
     "inlineSourceMap": true,
     "inlineSources": true,
-    "module": "CommonJS",
+    "module": "node20",
     "target": "ES6",
     "allowJs": true,
     "noImplicitAny": true,
     "esModuleInterop": true,
-    "moduleResolution": "node",
+    "moduleResolution": "node16",
     "importHelpers": true,
     "isolatedModules": true,
     "strictNullChecks": true,
@@ -30,7 +30,7 @@
     "node_modules",
     "dist",
     "tests",
-    "vitest.config.ts",
+    "vitest.config.mts",
     "src/client"
   ],
   "references": [

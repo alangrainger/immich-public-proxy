@@ -1,7 +1,7 @@
 import { Asset, log as rootLog, maskKey, readableFromWeb, respondToInvalidRequest, sanitize, SharedLink, title } from '@ipp/core'
 import { assetFetchUrl, authHeadersForAsset } from '../immich'
 import { Response } from 'express-serve-static-core'
-import archiver, { Archiver } from 'archiver'
+import { Archiver, ZipArchive } from 'archiver'
 import { resolveDownloadEndpoint, ImageEndpoint } from '../gallery/sizing'
 import { AssetPosition, attachmentDisposition, enrichFromHeaders, getFilename, servedMimeFrom, sharePositions } from '../gallery/filename'
 
@@ -59,7 +59,7 @@ type FetchOutcome = FetchedAsset | { failure: Failure } | null
  * already compressed.
  */
 export async function downloadAssets (res: Response, share: SharedLink, assets: Asset[]) {
-  const archive = archiver('zip', { store: true })
+  const archive = new ZipArchive({ store: true })
   // Without a listener, an archiver 'error' emission would crash the process.
   archive.on('error', e => log.error(`Archiver error for share ${maskKey(share.key)}`, e))
   const started = Date.now()

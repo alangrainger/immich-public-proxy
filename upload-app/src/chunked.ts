@@ -1,8 +1,8 @@
 import { pipeline, PassThrough, Readable } from 'stream'
 import { finished as streamEnd } from 'stream/promises'
 import crypto from 'crypto'
-import { Request, Response } from 'express-serve-static-core'
-import { KeyType, log as rootLog, respondToInvalidRequest, SharedLink } from '@ipp/core'
+import { Response } from 'express-serve-static-core'
+import { KeyType, log as rootLog, respondToInvalidRequest, RouteRequest, SharedLink } from '@ipp/core'
 import { ForwardResult, forwardUpload } from './forward'
 import { Admit, Admitted, BODY_IDLE_MS, BODY_MIN_BYTES_PER_INTERVAL, declaredLength, finishUpload, incomingUpload, refuse } from './receive'
 import { createIdleTimeoutStream, IdleTimeoutError } from './idleTimeoutStream'
@@ -268,7 +268,7 @@ function respond (res: Response, outcome: ChunkOutcome): void {
 /** Build the handlers for `POST <share>/upload/start`, `PUT <share>/upload/<id>` and `DELETE <share>/upload/<id>`. */
 export function createChunkedReceiver (admit: Admit, uploads: ChunkedUploads, chunkSize: number) {
   return {
-    start (req: Request, res: Response, link: SharedLink, keyType: KeyType): void {
+    start (req: RouteRequest, res: Response, link: SharedLink, keyType: KeyType): void {
       const size = declaredLength(typeof req.query.size === 'string' ? req.query.size : undefined)
       // The page chunks only larger files; a smaller one would hold an upload open for almost none of the byte budget
       if (size !== undefined && size <= chunkSize) {
@@ -286,7 +286,7 @@ export function createChunkedReceiver (admit: Admit, uploads: ChunkedUploads, ch
       res.json({ id: uploads.start(admitted, req.params.key), chunkSize })
     },
 
-    async chunk (req: Request, res: Response): Promise<void> {
+    async chunk (req: RouteRequest, res: Response): Promise<void> {
       const offset = declaredLength(typeof req.query.offset === 'string' ? req.query.offset : undefined)
       const length = declaredLength(req.headers['content-length'])
       if (offset === undefined || length === undefined) {
@@ -297,7 +297,7 @@ export function createChunkedReceiver (admit: Admit, uploads: ChunkedUploads, ch
       respond(res, await uploads.receive(req.params.id, req.params.key, offset, length, chunk))
     },
 
-    cancel (req: Request, res: Response): void {
+    cancel (req: RouteRequest, res: Response): void {
       if (!uploads.cancel(req.params.id, req.params.key)) {
         respondToInvalidRequest(res, 404, 'Unknown upload')
         return

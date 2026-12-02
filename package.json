@@ -14,5 +14,8 @@
     "dev": "concurrently -n core,ipp,upload -c magenta,blue,green \"tsc -b -w --preserveWatchOutput shared\" \"npm run dev:app --workspace=app\" \"npm run dev:app --workspace=upload-app\"",
     "bump": "npm version --no-git-tag-version --workspaces",
     "docs:config": "tsc -b shared && node scripts/gen-config-docs.js"
+  },
+  "overrides": {
+    "minimatch@^10.2.2": "^11.0.10"
   }
 }

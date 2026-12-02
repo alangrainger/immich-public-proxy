@@ -14,6 +14,11 @@ updates:
     open-pull-requests-limit: 10
     commit-message:
       prefix: "deps(npm)"
+    ignore:
+      # TypeScript 7 (the native Go compiler) is outside typescript-eslint 8's
+      # peer range (<6.1.0). Drop this once typescript-eslint supports it.
+      - dependency-name: "typescript"
+        versions: [">=7"]
     groups:
       npm-minor-patch:
         update-types:

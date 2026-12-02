@@ -11,6 +11,7 @@ import {
   CORE_PUBLIC_DIR,
   decodeCookie,
   errorHandler,
+  escapeRoutePath,
   getConfigOption,
   bootstrap,
   getKeyTypeFromShare,
@@ -20,12 +21,15 @@ import {
   KeyType,
   listen,
   accessLog,
+  paramIn,
   renderPage,
   respondToInvalidRequest,
+  RouteRequest,
   securityHeaders,
   sessionMiddleware,
   setInvalidRequestHandler,
   SharedLink,
+  shareTypeParam,
   slugLinksDisabled,
   unlockHandler
 } from '@ipp/core'
@@ -33,7 +37,6 @@ import { fetchAssetDetail, getShareByKey, handleShareRequest } from './immich'
 import { buildAssetMetadata } from './gallery/metadata'
 import { assetBuffer } from './stream/asset'
 import { downloadAssets } from './stream/download'
-import { Request } from 'express-serve-static-core'
 import { ImageSize } from './types'
 import { canDownload, findMotionPhotoStill, uploadHealthcheck } from './share'
 import { respondToInvalidRequest as ippInvalidRequestHandler } from './invalidRequestHandler'
@@ -93,7 +96,7 @@ type SharedAssetResolution =
   | { ok: true, link: SharedLink, asset: Asset }
   | { ok: false, status: number, reason: string, passwordRequired?: boolean }
 
-async function resolveShare (req: Request, keyType: KeyType): Promise<ShareResolution> {
+async function resolveShare (req: RouteRequest, keyType: KeyType): Promise<ShareResolution> {
   if (slugLinksDisabled(keyType)) {
     return { ok: false, status: 404, reason: 'Slug links are disabled (IPP_ALLOW_SLUG_LINKS=false)' }
   }
@@ -113,7 +116,7 @@ async function resolveShare (req: Request, keyType: KeyType): Promise<ShareResol
   return { ok: true, link: share.link }
 }
 
-async function resolveSharedAsset (req: Request, keyType: KeyType, allowMotion = false): Promise<SharedAssetResolution> {
+async function resolveSharedAsset (req: RouteRequest, keyType: KeyType, allowMotion = false): Promise<SharedAssetResolution> {
   if (!isId(req.params.id)) {
     return { ok: false, status: 404, reason: 'Invalid ID for ' + req.path }
   }
@@ -139,6 +142,9 @@ async function resolveSharedAsset (req: Request, keyType: KeyType, allowMotion =
   return { ok: false, status: 404, reason: 'Asset not found in share' }
 }
 
+/** The optional `{/:mode}` segment of a share URL: absent, or `download`. */
+const downloadModeParam = paramIn('mode', ['download'], true)
+
 /*
   [ROUTE] Healthcheck, on /share/healthcheck and the legacy /healthcheck
 */
@@ -154,7 +160,7 @@ app.get(/^(|\/share)\/healthcheck$/, asyncHandler(healthcheck))
 */
 const uploadProbe = uploadHealthcheck()
 if (uploadProbe) {
-  app.get(uploadProbe, (_req, res) => {
+  app.get(escapeRoutePath(uploadProbe), (_req, res) => {
     addNoStoreHeaders(res)
     res.status(204).end()
   })
@@ -163,7 +169,7 @@ if (uploadProbe) {
 /*
   [ROUTE] The main URL a visitor opens from a shared link
 */
-app.get('/:shareType(share|s)/:key/:mode(download)?', decodeCookie, asyncHandler(async (req, res) => {
+app.get('/:shareType/:key{/:mode}', shareTypeParam, downloadModeParam, decodeCookie, asyncHandler(async (req, res) => {
   const keyType = getKeyTypeFromShare(req.params.shareType)
 
   if (slugLinksDisabled(keyType)) {
@@ -190,7 +196,7 @@ app.post('/share/unlock', unlockHandler)
   Validates each ID against share.assets so the request can't pull anything
   outside the share.
 */
-app.post('/:shareType(share|s)/:key/download', decodeCookie, asyncHandler(async (req, res) => {
+app.post('/:shareType/:key/download', shareTypeParam, decodeCookie, asyncHandler(async (req, res) => {
   const keyType = getKeyTypeFromShare(req.params.shareType)
   let requestedIds: unknown
   try {
@@ -229,14 +235,14 @@ app.post('/:shareType(share|s)/:key/download', decodeCookie, asyncHandler(async 
   state issues) and force a clean GET redirect.
   See https://github.com/alangrainger/immich-public-proxy/pull/205
 */
-app.post('/:shareType(share|s)/:key/:mode(download)?', (req, res) => {
+app.post('/:shareType/:key{/:mode}', shareTypeParam, downloadModeParam, (req, res) => {
   res.redirect(303, req.originalUrl)
 })
 
 /*
   [ROUTE] Direct link to a photo or video asset
 */
-app.get('/share/:type(photo|video)/:key/:id/:size?', decodeCookie, asyncHandler(async (req, res) => {
+app.get('/share/:type/:key/:id{/:size}', paramIn('type', ['photo', 'video']), decodeCookie, asyncHandler(async (req, res) => {
   addResponseHeaders(res)
 
   if (req.params.size && !Object.values(ImageSize).includes(req.params.size as ImageSize)) {
@@ -279,7 +285,7 @@ app.get('/share/:type(photo|video)/:key/:id/:size?', decodeCookie, asyncHandler(
   validated against the share's asset set (defence in depth - Immich also
   enforces this via the share key) before we fetch `GET /assets/:id`.
 */
-app.get('/:shareType(share|s)/meta/:key/:id', decodeCookie, asyncHandler(async (req, res) => {
+app.get('/:shareType/meta/:key/:id', shareTypeParam, decodeCookie, asyncHandler(async (req, res) => {
   addResponseHeaders(res)
 
   const resolved = await resolveSharedAsset(req, getKeyTypeFromShare(req.params.shareType))
@@ -315,7 +321,7 @@ if (getConfigOption('ipp.showHomePage', true)) {
   [ROUTE] Send a 404 for all other routes and methods. `all`, so a POST or DELETE to an
   unknown path gets the same policy instead of Express's own HTML error page.
 */
-app.all('*', (req, res) => {
+app.all('/{*path}', (req, res) => {
   respondToInvalidRequest(res, 404, 'Invalid route ' + req.path)
 })
 

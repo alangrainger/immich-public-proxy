@@ -1,7 +1,7 @@
 import { pipeline, Readable } from 'stream'
-import { Request, Response } from 'express-serve-static-core'
+import { Response } from 'express-serve-static-core'
 import dayjs from 'dayjs'
-import { abortOnClose, KeyType, log as rootLog, maskKey, respondToInvalidRequest, SharedLink } from '@ipp/core'
+import { abortOnClose, KeyType, log as rootLog, maskKey, respondToInvalidRequest, RouteRequest, SharedLink } from '@ipp/core'
 import { askName, byteBudget, fieldSeparator, filenamePrefix, maxFileSize, rateLimit } from './config'
 import { uploaderSlug, uploadFilename } from './filename'
 import { ForwardResult, forwardUpload, IncomingUpload } from './forward'
@@ -69,7 +69,7 @@ export interface Admitted {
   release: () => void
 }
 
-export type Admit = (req: Request, res: Response, link: SharedLink, keyType: KeyType, length: number | undefined) => Admitted | undefined
+export type Admit = (req: RouteRequest, res: Response, link: SharedLink, keyType: KeyType, length: number | undefined) => Admitted | undefined
 
 /**
  * Build the checks every upload passes before it is sent on, with the rate
@@ -187,7 +187,7 @@ export function finishUpload (res: Response, admitted: Admitted, result: Forward
 
 /** Build the handler for `POST <share>/upload`: one file as one request body. */
 export function createUploadReceiver (admit: Admit) {
-  return async function receiveUpload (req: Request, res: Response, link: SharedLink, keyType: KeyType): Promise<void> {
+  return async function receiveUpload (req: RouteRequest, res: Response, link: SharedLink, keyType: KeyType): Promise<void> {
     const admitted = admit(req, res, link, keyType, declaredLength(req.headers['content-length']))
     if (!admitted) return
 
