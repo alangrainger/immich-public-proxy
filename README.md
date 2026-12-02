@@ -34,8 +34,8 @@ An optional second container, the upload service, lets visitors add photos to a 
   - Dependencies patched.
 - **Graceful shutdown.** In-flight downloads and uploads get a few seconds to finish when the container stops.
 - **Images:** linux/amd64 only, published to GHCR. No Docker Hub, no arm64.
-- **Lean repo:** upstream's VitePress docs site, CI checks, issue templates and contributor guide are gone.
-  Configuration is documented in [CONFIGURATION.md](CONFIGURATION.md).
+- **Lean repo:** upstream's VitePress docs site, Docker Hub/multi-arch pipeline, issue templates and contributor
+  guide are gone. Configuration is documented in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Images
 
@@ -44,7 +44,10 @@ An optional second container, the upload service, lets visitors add photos to a 
 | `ghcr.io/upmcplanetracker/immich-public-proxy:latest` | The proxy (gallery, downloads, password pages) |
 | `ghcr.io/upmcplanetracker/immich-public-proxy-upload:latest` | Optional visitor upload service |
 
-Every push to `main` publishes `latest`, the package version, and `sha-<short>`. Tags named `v*` publish semver tags.
+Built by `.github/workflows/ci.yaml`: one build per image, linux/amd64, pushed to GHCR with the repository's
+`GITHUB_TOKEN`. A push to `main` publishes `latest`, the package version, and `sha-<short>`. Pushes that only change
+`*.md`, `.env.example` or `LICENSE` don't build. A `v*` tag publishes `X.Y.Z`, `X.Y` and `sha-<short>`. You can also run it by hand
+from the Actions tab.
 
 ## Quick start
 
@@ -88,7 +91,8 @@ Then run `systemctl --user daemon-reload && systemctl --user start immich-public
 
 ### Docker / Podman Compose
 
-See [docker-compose.yml](docker-compose.yml). Use `env_file: ipp.env` or list the variables under `environment:`.
+See [docker-compose.yml](docker-compose.yml). Either uncomment its `env_file:` line and point it at your env file, or
+list the variables under `environment:`.
 
 ### Upload service (optional)
 
@@ -186,11 +190,6 @@ run `npm run docs:config`. A test fails if the docs are stale.
 
 Conventions: log through `log.child('<component>')` at the right level (never raw `console.*` in server code), mask
 share keys with `maskKey`/`maskPath`, and keep pages free of inline scripts (the CSP blocks them).
-
-## CI
-
-`.github/workflows/ci.yaml` builds both images for linux/amd64 and pushes them to GHCR. It uses a single job with no
-QEMU, no Docker Hub and no attestations. It runs on pushes to `main`, on `v*` tags, and on manual dispatch.
 
 ## License
 
