@@ -1,6 +1,6 @@
 {
   "name": "@ipp/core",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "Read-side code shared by Immich Public Proxy and its upload service.",
   "license": "AGPL-3.0",

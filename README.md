@@ -52,15 +52,15 @@ Built by `.github/workflows/ci.yaml`: one build per image, linux/amd64, pushed t
   `edge` and `sha-<short>`, for testing. `latest` and the version tags are left alone.
 
 **Versions.** This fork has its own version line, starting at 1.0.0. It was forked from upstream 4.2.0, and the two
-are unrelated. The running app reports the release (`1.0.2`), or `<version>-<sha>` for a manual build, in its
+are unrelated. The running app reports the release (`1.0.3`), or `<version>-<sha>` for a manual build, in its
 startup log. Static files are cache-busted with that version, so every build gets fresh CSS and JS.
 
 To release:
 
 ```sh
-npm run bump -- 1.0.3        # sets all three package.json files + lockfile
-git commit -am "Release 1.0.3" && git push
-git tag v1.0.3 && git push origin v1.0.3
+npm run bump -- 1.0.4        # sets all three package.json files + lockfile
+git commit -am "Release 1.0.4" && git push
+git tag v1.0.4 && git push origin v1.0.4
 ```
 
 **Dependabot** (`.github/dependabot.yml`) opens weekly PRs on Mondays for npm, the Docker base image and GitHub

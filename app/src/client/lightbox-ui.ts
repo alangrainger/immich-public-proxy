@@ -80,11 +80,47 @@ export function registerCaption (lightbox: LightboxInstance) {
       appendTo: 'root',
       onInit: (el: HTMLElement, pswp: PswpInstance) => {
         el.classList.add('pswp__caption')
+        // The text sits in an inner element so the strip can clamp it to two
+        // lines; a longer description expands on click into a scrollable panel
+        // instead of running off the bottom of the screen.
+        const text = document.createElement('div')
+        text.className = 'pswp__caption-text'
+        el.appendChild(text)
+
+        const setExpanded = (expanded: boolean) => {
+          el.classList.toggle('pswp__caption--expanded', expanded)
+          el.setAttribute('aria-expanded', String(expanded))
+          text.scrollTop = 0
+        }
+        el.addEventListener('click', () => {
+          if (el.classList.contains('pswp__caption--long')) {
+            setExpanded(!el.classList.contains('pswp__caption--expanded'))
+          }
+        })
+        // Keep wheel and drag gestures inside the caption so scrolling a long
+        // description doesn't zoom or swipe the photo behind it.
+        for (const type of ['wheel', 'pointerdown', 'touchstart']) {
+          el.addEventListener(type, e => e.stopPropagation(), { passive: true })
+        }
+
         const render = () => {
           const item = state.items[pswp.currIndex]
-          const text = (item && item.description) || ''
-          el.textContent = text
-          el.hidden = !text
+          const description = (item && item.description) || ''
+          setExpanded(false)
+          text.textContent = description
+          el.hidden = !description
+          // Measured while clamped: more text than the two lines shown means
+          // there is something to expand.
+          const long = !!description && text.scrollHeight > text.clientHeight + 1
+          el.classList.toggle('pswp__caption--long', long)
+          if (long) {
+            el.setAttribute('role', 'button')
+            el.setAttribute('title', 'Show the full description')
+          } else {
+            el.removeAttribute('role')
+            el.removeAttribute('title')
+            el.removeAttribute('aria-expanded')
+          }
         }
         render()
         pswp.on('change', render)

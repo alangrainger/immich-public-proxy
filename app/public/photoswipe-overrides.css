@@ -164,14 +164,17 @@ html.pswp-no-arrows .pswp__button--arrow {
   transition: opacity var(--pswp-transition-duration);
 }
 
-/* Image caption (from EXIF description) - centered in the 56px bottom margin
-   carved out by the lightbox `padding.bottom` setting. */
+/* Image caption (from EXIF description), centered in the 56px bottom margin
+   carved out by the lightbox `padding.bottom` setting. Clamped to two lines
+   so a long description can't run off the bottom of the screen; when it is
+   longer than that (pswp__caption--long) a click expands it into a panel
+   that scrolls, capped at 40% of the viewport. */
 .pswp__caption {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 56px;
+  min-height: 56px;
   padding: 0 24px;
   display: flex;
   align-items: center;
@@ -183,6 +186,51 @@ html.pswp-no-arrows .pswp__button--arrow {
   pointer-events: none;
 }
 
+.pswp__caption-text {
+  max-width: 1100px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.pswp__caption--long {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.pswp__caption--expanded {
+  align-items: flex-end;
+  padding: 16px 24px;
+  background: rgba(0, 0, 0, 0.85);
+  cursor: auto;
+}
+
+.pswp__caption--expanded .pswp__caption-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Always-visible scrollbar, so it is obvious there is more to read */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.5) transparent;
+  padding-right: 8px;
+  text-align: left;
+  white-space: pre-line;
+  cursor: pointer;
+}
+
 .pswp__caption[hidden] {
+  display: none;
+}
+
+/* The info sidebar shows the same description, so the caption steps aside
+   while it is open rather than repeating it (and, on desktop, running
+   underneath the 360px sidebar). */
+html.ipp-sidebar-open .pswp__caption {
   display: none;
 }
