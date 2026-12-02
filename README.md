@@ -34,8 +34,8 @@ An optional second container, the upload service, lets visitors add photos to a 
   - Dependencies patched.
 - **Graceful shutdown.** In-flight downloads and uploads get a few seconds to finish when the container stops.
 - **Images:** linux/amd64 only, published to GHCR. No Docker Hub, no arm64.
-- **Removed:** the VitePress docs site and its CI checks. Configuration is documented in
-  [CONFIGURATION.md](CONFIGURATION.md).
+- **Lean repo:** upstream's VitePress docs site, CI checks, issue templates and contributor guide are gone.
+  Configuration is documented in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Images
 
@@ -182,8 +182,10 @@ npm run dev            # watch mode for everything
 ```
 
 To add an option, add one entry to `shared/src/config/schema.ts`, read it with `getConfigOption('ipp.x.y')`, and
-run `npm run docs:config`. A test fails if the docs are stale. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
-codebase layout.
+run `npm run docs:config`. A test fails if the docs are stale.
+
+Conventions: log through `log.child('<component>')` at the right level (never raw `console.*` in server code), mask
+share keys with `maskKey`/`maskPath`, and keep pages free of inline scripts (the CSP blocks them).
 
 ## CI
 

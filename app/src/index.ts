@@ -302,7 +302,7 @@ app.get('/:shareType(share|s)/meta/:key/:id', decodeCookie, asyncHandler(async (
 /*
   [ROUTE] Home page, so the root shows *something*, as requested in
   https://github.com/alangrainger/immich-public-proxy/discussions/19.
-  Turned off by https://docs.ipp.nz/config/ipp-options#showhomepage
+  Turned off by IPP_SHOW_HOME_PAGE=false
 */
 if (getConfigOption('ipp.showHomePage', true)) {
   app.get(/^\/(|share)\/*$/, (_req, res) => {
