@@ -230,7 +230,7 @@ Runtime dependencies (nothing else ships in the images):
 Vendored in the browser: [PhotoSwipe](https://photoswipe.com/) (lightbox), thumbhash (blurred placeholders) and
 Pico CSS (password page).
 
-Build and test tools: TypeScript 6, Vitest 5, ESLint with typescript-eslint 8, tsx and concurrently.
+Build and test tools: TypeScript 6, Vitest 5, ESLint 10 (neostandard + typescript-eslint, `eslint.config.mjs`), tsx and concurrently.
 
 ## Development
 

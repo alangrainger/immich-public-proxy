@@ -4,7 +4,7 @@
 
 // Runtime URL resolved by Express static, not a TS-resolvable module path.
 // @ts-expect-error - browser-only ESM URL
-import PhotoSwipeLightbox from '/share/static/photoswipe/photoswipe-lightbox.esm.js' // eslint-disable-line import/no-absolute-path
+import PhotoSwipeLightbox from '/share/static/photoswipe/photoswipe-lightbox.esm.js'
 
 import type { PhotoSwipeOptions } from 'photoswipe'
 import { state, SIDEBAR_WIDTH, MOBILE_BREAKPOINT } from './state.js'
@@ -221,7 +221,7 @@ export function initLightbox () {
     }),
     dataSource: buildDataSource(),
     // @ts-expect-error - runtime URL resolved by Express static
-    pswpModule: () => import('/share/static/photoswipe/photoswipe.esm.js') // eslint-disable-line import/no-absolute-path
+    pswpModule: () => import('/share/static/photoswipe/photoswipe.esm.js')
   }
 
   state.lightbox = new PhotoSwipeLightbox(lightboxOptions)

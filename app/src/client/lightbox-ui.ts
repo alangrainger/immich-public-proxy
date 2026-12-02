@@ -23,7 +23,6 @@ interface PswpUiElementConfig {
   ariaLabel?: string
   appendTo?: string
   html?: string
-  // eslint-disable-next-line no-use-before-define
   onInit?: (el: HTMLElement, pswp: PswpInstance) => void
 }
 

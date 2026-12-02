@@ -9,7 +9,7 @@
   "scripts": {
     "build": "npm run build --workspaces",
     "test": "npm test --workspaces",
-    "lint": "eslint shared app upload-app --ext .ts,.tsx",
+    "lint": "eslint shared app upload-app",
     "predev": "tsc -b shared",
     "dev": "concurrently -n core,ipp,upload -c magenta,blue,green \"tsc -b -w --preserveWatchOutput shared\" \"npm run dev:app --workspace=app\" \"npm run dev:app --workspace=upload-app\"",
     "bump": "npm version --no-git-tag-version --workspaces",

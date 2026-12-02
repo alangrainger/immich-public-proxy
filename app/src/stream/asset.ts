@@ -27,7 +27,7 @@ export async function assetBuffer (req: IncomingShareRequest, res: Response, ass
   const fetchHeaders: Record<string, string> = {}
   let subpath: string
   let sizeQueryParam: string | undefined
-  let attachment = false
+  let attachment: boolean
   let servedSize: ImageSize | undefined
 
   const requested = validateImageSize(size)
