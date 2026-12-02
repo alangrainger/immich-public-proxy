@@ -89,6 +89,13 @@ WantedBy=default.target
 
 Then run `systemctl --user daemon-reload && systemctl --user start immich-public-proxy`.
 
+Put settings in the `EnvironmentFile=` rather than in `Environment=` lines. Podman reads an env file literally, but
+systemd splits `Environment=` values at spaces and strips quotes. That breaks any value with spaces or JSON in it
+(`IPP_CONTENT_SECURITY_POLICY`, `IPP_TRUST_PROXY`, `IPP_RESPONSE_HEADERS`, `IPP_LIGHTBOX_OPTIONS`,
+`IPP_UPLOAD_NOTIFY_HEADERS`). IPP spots this and falls back to the default with a warning. Simple values such as
+`Environment=IPP_ALLOW_DOWNLOAD=1` are fine either way. Only set what you change: an unset variable already uses its
+default.
+
 ### Docker / Podman Compose
 
 See [docker-compose.yml](docker-compose.yml). Either uncomment its `env_file:` line and point it at your env file, or

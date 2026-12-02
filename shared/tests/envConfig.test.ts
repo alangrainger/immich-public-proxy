@@ -130,3 +130,39 @@ describe('loadConfig from env', () => {
     expect(getConfigOption('ipp.noSuchThing', 'fallback')).toBe('fallback')
   })
 })
+
+describe('values damaged by systemd Environment= word splitting', () => {
+  it('rejects a CSP cut at its first space, keeping the working default', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    loadEnv({ IPP_CONTENT_SECURITY_POLICY: 'default-src' })
+    expect(getConfigOption('ipp.contentSecurityPolicy')).toContain("default-src 'self'")
+    expect(String(warn.mock.calls[0][0])).toMatch(/has no sources.*Environment= lines/)
+  })
+
+  it('still accepts valueless CSP directives', () => {
+    loadEnv({ IPP_CONTENT_SECURITY_POLICY: "default-src 'self'; upgrade-insecure-requests" })
+    expect(getConfigOption('ipp.contentSecurityPolicy')).toBe("default-src 'self'; upgrade-insecure-requests")
+  })
+
+  it('rejects a trust-proxy list cut after its first comma', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    loadEnv({ IPP_TRUST_PROXY: 'loopback,' })
+    expect(getConfigOption('ipp.trustProxy')).toBe('loopback, linklocal, uniquelocal')
+    expect(String(warn.mock.calls[0][0])).toContain('ends with a comma')
+  })
+
+  it('explains JSON whose quotes were stripped', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    loadEnv({ IPP_RESPONSE_HEADERS: '{Cache-Control:public, max-age=2592000}' })
+    expect(String(warn.mock.calls[0][0])).toContain('stripped of quotes')
+  })
+
+  it('validates the expiry date locale against dayjs', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    loadEnv({ IPP_GALLERY_EXPIRY_DATE_LOCALE: 'de' })
+    expect(getConfigOption('ipp.gallery.expiryDateLocale')).toBe('de')
+    loadEnv({ IPP_GALLERY_EXPIRY_DATE_LOCALE: 'true' })
+    expect(getConfigOption('ipp.gallery.expiryDateLocale')).toBe('')
+    expect(warn).toHaveBeenCalled()
+  })
+})

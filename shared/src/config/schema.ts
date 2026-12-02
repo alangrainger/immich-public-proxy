@@ -47,6 +47,15 @@ export function envNameFor (path: string): string {
 // `!== false`, `=== 'day'`, ...).
 // ---------------------------------------------------------------------------
 
+/**
+ * Appended to errors for values that look cut at a space or stripped of
+ * quotes. That's what systemd does to `Environment=` lines (Quadlet
+ * included) and `[Service] EnvironmentFile=`; Podman's `--env-file` and
+ * Quadlet's `[Container] EnvironmentFile=` keep values literally.
+ */
+const SPLIT_HINT = ' It looks cut at a space or stripped of quotes, which systemd does to Environment= lines.' +
+  ' Use EnvironmentFile= under [Container] (Podman reads it literally), or leave this variable unset for the default.'
+
 const TRUE_WORDS = ['true', '1', 'yes', 'on']
 const FALSE_WORDS = ['false', '0', 'no', 'off']
 
@@ -82,7 +91,8 @@ function parseJsonObject (raw: string): ParseResult {
   } catch {
     // fall through
   }
-  return { ok: false, error: 'expected a JSON object, e.g. {"Key": "value"}' }
+  const stripped = raw.startsWith('{') && !raw.includes('"')
+  return { ok: false, error: 'expected a JSON object, e.g. {"Key": "value"}.' + (stripped ? SPLIT_HINT : '') }
 }
 
 /** `groupByDate` keeps upstream's mixed type: false | true (= month) | 'month' | 'day'. */
@@ -119,6 +129,7 @@ function parseTrustProxy (raw: string): ParseResult {
   if (FALSE_WORDS.includes(value) && value !== '0') return { ok: true, value: false }
   if (value === 'true') return { ok: true, value: true }
   if (/^\d+$/.test(value)) return { ok: true, value: Number(value) }
+  if (/,\s*$/.test(raw)) return { ok: false, error: 'ends with a comma.' + SPLIT_HINT }
   const parts = raw.split(',').map(p => p.trim()).filter(Boolean)
   const named = ['loopback', 'linklocal', 'uniquelocal']
   const ipv4 = /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/
@@ -134,7 +145,30 @@ function parseTrustProxy (raw: string): ParseResult {
 function parseCsp (raw: string): ParseResult {
   if (['false', 'off', 'no'].includes(raw.toLowerCase())) return { ok: true, value: '' }
   if (/[\r\n]/.test(raw)) return { ok: false, error: 'must be a single line' }
+  // A fetch directive with no sources means "allow nothing": the page loads with
+  // no CSS, scripts or images. Almost always a value cut at its first space.
+  const empty = raw.split(';').map(d => d.trim()).filter(Boolean)
+    .find(d => !d.includes(' ') && !VALUELESS_CSP_DIRECTIVES.includes(d.toLowerCase()))
+  if (empty) return { ok: false, error: 'directive "' + empty + '" has no sources, which would block everything.' + SPLIT_HINT }
   return { ok: true, value: raw }
+}
+
+/** CSP directives that legitimately take no value. */
+const VALUELESS_CSP_DIRECTIVES = ['upgrade-insecure-requests', 'block-all-mixed-content', 'sandbox']
+
+/** dayjs locale code, checked against the locales dayjs actually ships. Empty = English. */
+function parseLocale (raw: string): ParseResult {
+  if (raw === '') return { ok: true, value: '' }
+  const name = raw.toLowerCase()
+  if (/^[a-z]{2,3}(-[a-z]{2,4})?$/.test(name)) {
+    try {
+      require.resolve('dayjs/locale/' + name)
+      return { ok: true, value: raw }
+    } catch {
+      // fall through
+    }
+  }
+  return { ok: false, error: 'expected a dayjs locale code such as de, fr or en-gb, or empty for English' }
 }
 
 /** The policy IPP sends by default; every page works under it (no inline scripts). */
@@ -227,7 +261,9 @@ export const OPTIONS: readonly OptionDef[] = [
   bool('ipp.gallery.showDescription', false, 'Show the album description below the title.'),
   bool('ipp.gallery.showExpiryDate', false, 'Show the share\'s expiry date next to the item count.'),
   str('ipp.gallery.expiryDateFormat', 'YYYY-MM-DD', 'dayjs format string for the expiry date.'),
-  str('ipp.gallery.expiryDateLocale', '', 'dayjs locale code for named date tokens (e.g. de, fr, en-gb). Empty = English.'),
+  option('ipp.gallery.expiryDateLocale', '', 'locale code | empty', parseLocale, {
+    app: 'ipp', description: 'dayjs locale code for named date tokens (e.g. de, fr, en-gb). Empty = English.'
+  }),
   bool('ipp.gallery.showDownloadZip', true, 'Show the "download all" and multi-select download buttons (needs downloads allowed).'),
   option('ipp.gallery.groupByDate', false, 'false | month | day', parseGroupByDate, {
     app: 'ipp', description: 'Group gallery thumbnails under date headers.'

@@ -117,6 +117,7 @@ export function renderEnvExample (): string {
   const out: string[] = [
     '# Generated from shared/src/config/schema.ts by `npm run docs:config`. See CONFIGURATION.md.',
     '# Every variable is set to its default, so this file changes nothing until you edit a value.',
+    '# Defaults containing spaces or quotes are commented out: unset already means that default.',
     '# Works as a Podman/Docker --env-file, Quadlet EnvironmentFile=, compose env_file, or .env.',
     '# Values are literal: no quotes, no escaping. JSON stays on one line.',
     '',
@@ -138,7 +139,10 @@ export function renderEnvExample (): string {
     out.push('# --- ' + section.title + ' ---')
     for (const o of OPTIONS.filter(section.match)) {
       out.push('# ' + o.description + ' [' + o.accepts + ']')
-      out.push(o.env + '=' + envDefault(o))
+      // Defaults with spaces or quotes are left commented: unset gives the same
+      // default, and nothing (systemd quoting, shell, compose) can mangle it.
+      const value = envDefault(o)
+      out.push((/[\s"']/.test(value) ? '# ' : '') + o.env + '=' + value)
     }
     out.push('')
   }

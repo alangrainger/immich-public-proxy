@@ -78,7 +78,7 @@ The **App** column says which container reads the variable: IPP, the upload serv
 | `IPP_GALLERY_SHOW_DESCRIPTION` | `false` | true \| false | IPP | Show the album description below the title. |
 | `IPP_GALLERY_SHOW_EXPIRY_DATE` | `false` | true \| false | IPP | Show the share's expiry date next to the item count. |
 | `IPP_GALLERY_EXPIRY_DATE_FORMAT` | `YYYY-MM-DD` | text | IPP | dayjs format string for the expiry date. |
-| `IPP_GALLERY_EXPIRY_DATE_LOCALE` | *(empty)* | text | IPP | dayjs locale code for named date tokens (e.g. de, fr, en-gb). Empty = English. |
+| `IPP_GALLERY_EXPIRY_DATE_LOCALE` | *(empty)* | locale code \| empty | IPP | dayjs locale code for named date tokens (e.g. de, fr, en-gb). Empty = English. |
 | `IPP_GALLERY_SHOW_DOWNLOAD_ZIP` | `true` | true \| false | IPP | Show the "download all" and multi-select download buttons (needs downloads allowed). |
 | `IPP_GALLERY_GROUP_BY_DATE` | `false` | false \| month \| day | IPP | Group gallery thumbnails under date headers. |
 | `IPP_GALLERY_SINGLE_IMAGE` | `false` | true \| false | IPP | Show a gallery page for a single-image share instead of the image file. |
