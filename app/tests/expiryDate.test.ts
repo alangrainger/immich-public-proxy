@@ -9,8 +9,7 @@ import { expiryDate } from '../src/share'
 // ipp.gallery.expiryDateFormat (a dayjs format string, default ISO 8601 date).
 
 function setConfig (config: unknown) {
-  process.env.CONFIG = JSON.stringify(config)
-  loadConfig()
+  loadConfig({ overrides: config })
 }
 
 const share = (expiresAt: string | null): SharedLink => ({
@@ -25,7 +24,6 @@ const EXPIRES = '2026-07-10T12:00:00.000Z'
 
 describe('expiryDate', () => {
   beforeEach(() => {
-    delete process.env.CONFIG
     loadConfig()
   })
 

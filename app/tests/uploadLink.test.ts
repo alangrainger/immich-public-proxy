@@ -3,8 +3,7 @@ import { KeyType, loadConfig, SharedLink } from '@ipp/core'
 import { uploadHealthcheck, uploadLink } from '../src/share'
 
 function setConfig (config: unknown) {
-  process.env.CONFIG = JSON.stringify(config)
-  loadConfig()
+  loadConfig({ overrides: config })
 }
 
 const share = (overrides: Partial<SharedLink> = {}): SharedLink => ({
@@ -19,7 +18,6 @@ const share = (overrides: Partial<SharedLink> = {}): SharedLink => ({
 
 describe('uploadLink', () => {
   beforeEach(() => {
-    delete process.env.CONFIG
     loadConfig()
   })
 

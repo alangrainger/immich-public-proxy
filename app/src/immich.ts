@@ -16,7 +16,8 @@ import {
   getNumericConfigOption,
   invalidPasswordResponse,
   isKey,
-  log,
+  log as rootLog,
+  maskKey,
   Password,
   renderPage,
   request,
@@ -28,9 +29,12 @@ import { canDownload, servableAssets } from './share'
 import { displayOrder } from './gallery/order'
 import { assetBuffer } from './stream/asset'
 import { downloadAll } from './stream/download'
+
 import { gallery } from './gallery/builder'
 import { Response } from 'express-serve-static-core'
 import { h } from 'preact'
+
+const log = rootLog.child('share')
 
 /*
   In-process cache for share-link lookups. Each direct-asset request (e.g.
@@ -129,7 +133,7 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
     await downloadAll(res, link)
   } else if (link.assets.length === 1) {
     // This is an individual item (not a gallery)
-    log('Serving link ' + req.key)
+    log.info('Serving share ' + maskKey(req.key) + ' (1 item)')
     const asset = link.assets[0]
     // Photos default to a direct image unless `singleImage` opts into a gallery;
     // videos default to a gallery unless `singleVideo` is explicitly disabled.
@@ -146,7 +150,7 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
     }
   } else {
     // Multiple images - render as a gallery
-    log('Serving link ' + req.key)
+    log.info('Serving share ' + maskKey(req.key) + ' (' + link.assets.length + ' items)')
     await gallery(res, link)
   }
 }
@@ -189,7 +193,7 @@ async function fetchShareByKey (key: string, password?: string, keyType: KeyType
   // (mapAlbum still returns albumThumbnailAssetId).
   if (link.type === AlbumType.album) {
     if (!link.album?.id) {
-      log('Album share missing album id for key ' + key)
+      log.warn('Album share ' + maskKey(key) + ' has no album id')
       return {
         valid: false
       }
@@ -207,7 +211,7 @@ async function fetchShareByKey (key: string, password?: string, keyType: KeyType
 
   if (!Array.isArray(link.assets)) {
     // Defensive guard: the returned album should always(?) populate this array
-    log('Shared link ' + key + ' returned no assets array (type ' + link.type + ')')
+    log.warn('Share ' + maskKey(key) + ' returned no assets array (type ' + link.type + ')')
     link.assets = []
   }
   // Drop trashed and locked assets, and any Immich hasn't finished processing
@@ -327,7 +331,7 @@ async function fetchAlbumAssets (albumId: string, keyType: KeyType, key: string,
       [keyType]: key
     }), { headers })
     if (!bucketsRes.ok) {
-      log('Failed to list timeline buckets for album ' + albumId + ' (status ' + bucketsRes.status + ')')
+      log.warn('Failed to list timeline buckets for album ' + albumId + ' (status ' + bucketsRes.status + ')')
       return null
     }
     const buckets = await bucketsRes.json() as TimelineBucket[]
@@ -338,7 +342,7 @@ async function fetchAlbumAssets (albumId: string, keyType: KeyType, key: string,
         [keyType]: key
       }), { headers })
       if (!res.ok) {
-        log('Failed to fetch timeline bucket ' + bucket.timeBucket + ' for album ' + albumId + ' (status ' + res.status + ')')
+        log.warn('Failed to fetch timeline bucket ' + bucket.timeBucket + ' for album ' + albumId + ' (status ' + res.status + ')')
         return null
       }
       return timelineBucketToAssets(await res.json() as TimelineBucketAssets)
@@ -347,7 +351,7 @@ async function fetchAlbumAssets (albumId: string, keyType: KeyType, key: string,
     if (perBucket.some(b => b === null)) return null
     return (perBucket as Asset[][]).flat()
   } catch (e) {
-    log('Error enumerating album ' + albumId + ' via timeline: ' + (e instanceof Error ? e.message : String(e)))
+    log.error('Error enumerating album ' + albumId + ' via timeline', e)
     return null
   }
 }

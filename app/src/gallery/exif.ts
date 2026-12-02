@@ -25,17 +25,6 @@ function copy (key: keyof ExifInfo & keyof GalleryExif): FieldRule {
   }
 }
 
-/**
- * Config paths of any `ipp.showMetadata.{exif,location}.enabled` key. IPP
- * refuses to start while one is set: per-field flags are the only gate, and
- * `true` flags beside such a key may not be meant for visitors.
- */
-export function removedMetadataSwitches (): string[] {
-  return ['exif', 'location']
-    .map(group => 'ipp.showMetadata.' + group + '.enabled')
-    .filter(path => getConfigOption(path) !== undefined)
-}
-
 /** An asset's dimensions as displayed; Immich stores them orientation-corrected. */
 export function displayDimensions (asset: Asset): { width?: number, height?: number } {
   if (asset.width && asset.height) return { width: asset.width, height: asset.height }

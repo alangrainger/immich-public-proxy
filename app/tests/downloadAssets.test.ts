@@ -17,13 +17,11 @@ dies mid-stream).
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  delete process.env.CONFIG
   loadConfig()
 })
 
 function setConfig (config: unknown) {
-  process.env.CONFIG = JSON.stringify(config)
-  loadConfig()
+  loadConfig({ overrides: config })
 }
 
 function makeAsset (id: string): Asset {

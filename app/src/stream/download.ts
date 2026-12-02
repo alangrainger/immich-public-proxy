@@ -1,9 +1,11 @@
-import { Asset, log, readableFromWeb, respondToInvalidRequest, sanitize, SharedLink, title } from '@ipp/core'
+import { Asset, log as rootLog, maskKey, readableFromWeb, respondToInvalidRequest, sanitize, SharedLink, title } from '@ipp/core'
 import { assetFetchUrl, authHeadersForAsset } from '../immich'
 import { Response } from 'express-serve-static-core'
 import archiver, { Archiver } from 'archiver'
 import { resolveDownloadEndpoint, ImageEndpoint } from '../gallery/sizing'
 import { AssetPosition, attachmentDisposition, enrichFromHeaders, getFilename, servedMimeFrom, sharePositions } from '../gallery/filename'
+
+const log = rootLog.child('zip')
 
 /** Attempts to get response headers from Immich for one asset before giving up. */
 const MAX_ATTEMPTS = 3
@@ -59,7 +61,9 @@ type FetchOutcome = FetchedAsset | { failure: Failure } | null
 export async function downloadAssets (res: Response, share: SharedLink, assets: Asset[]) {
   const archive = archiver('zip', { store: true })
   // Without a listener, an archiver 'error' emission would crash the process.
-  archive.on('error', e => log(`Archiver error for share ${share.key}: ${e.message}`))
+  archive.on('error', e => log.error(`Archiver error for share ${maskKey(share.key)}`, e))
+  const started = Date.now()
+  log.info(`Zip download for share ${maskKey(share.key)}: ${assets.length} asset${assets.length === 1 ? '' : 's'}`)
 
   const controller = new AbortController()
   let clientGone = false
@@ -107,7 +111,7 @@ export async function downloadAssets (res: Response, share: SharedLink, assets: 
   }
 
   if (clientGone) {
-    log(`Zip download for share ${share.key} cancelled by client`)
+    log.info(`Zip download for share ${maskKey(share.key)} cancelled by client`)
     teardownArchive(archive, res)
     return
   }
@@ -120,10 +124,12 @@ export async function downloadAssets (res: Response, share: SharedLink, assets: 
   const finished = archive.finalize().then(() => 'done' as const, () => 'error' as const)
   const outcome = await Promise.race([finished, resClosed.then(() => 'closed' as const)])
   if (outcome !== 'done') {
-    if (outcome === 'closed') log(`Zip download for share ${share.key} cancelled by client`)
+    if (outcome === 'closed') log.info(`Zip download for share ${maskKey(share.key)} cancelled by client`)
     // 'error' was already logged by the archiver error listener
     teardownArchive(archive, res)
+    return
   }
+  log.debug(`Zip download for share ${maskKey(share.key)} finished in ${((Date.now() - started) / 1000).toFixed(1)}s`)
 }
 
 function startZipResponse (res: Response, share: SharedLink, archive: Archiver) {
@@ -171,11 +177,11 @@ function describeFailure (share: SharedLink, failure: Failure): string {
   const detail = failure.status !== undefined
     ? `HTTP ${failure.status}`
     : (failure.error instanceof Error ? failure.error.message : String(failure.error))
-  return `Zip download for share ${share.key}: failed to fetch asset ${failure.asset.id} from ${failure.url} (${detail})`
+  return `Zip download for share ${maskKey(share.key)}: failed to fetch asset ${failure.asset.id} from ${failure.url.split('?')[0]} (${detail})`
 }
 
 function abortDownload (archive: Archiver, res: Response, share: SharedLink, failure: Failure) {
-  log('Aborting ' + describeFailure(share, failure))
+  log.warn('Aborting ' + describeFailure(share, failure))
   teardownArchive(archive, res)
 }
 
@@ -267,7 +273,7 @@ async function fetchHeadersWithRetry (
       const reason = lastStatus !== undefined
         ? `HTTP ${lastStatus}`
         : (lastError instanceof Error ? lastError.message : String(lastError))
-      log(`Retrying asset ${asset.id} (attempt ${attempt + 1}/${maxAttempts}) after ${reason}`)
+      log.debug(`Retrying asset ${asset.id} (attempt ${attempt + 1}/${maxAttempts}) after ${reason}`)
       await new Promise(resolve => setTimeout(resolve, 500 * attempt))
     }
   }

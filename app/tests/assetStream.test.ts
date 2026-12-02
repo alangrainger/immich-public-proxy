@@ -7,13 +7,11 @@ import { ImageSize, IncomingShareRequest } from '../src/types'
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  delete process.env.CONFIG
   loadConfig()
 })
 
 function setConfig (config: unknown) {
-  process.env.CONFIG = JSON.stringify(config)
-  loadConfig()
+  loadConfig({ overrides: config })
 }
 
 const CHUNK = 64 * 1024

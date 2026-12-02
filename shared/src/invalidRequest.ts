@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express-serve-static-core'
 import { getConfigOption } from './config/access'
 import { addNoStoreHeaders } from './http'
 import { log } from './utils/log'
+import { maskPath } from './utils/mask'
 
 /** The public contract of a 404 handler, kept stable for operator replacements. */
 export type InvalidRequestHandler = (res: Response, defaultResponse: number | string | null, logMessage?: string) => void
@@ -32,18 +33,19 @@ export const defaultInvalidRequestHandler: InvalidRequestHandler = (res, default
 
   if (typeof method === 'number') {
     // Respond with an HTTP status code
-    log('Return status ' + method + logMessage)
+    log.child('http').debug('Return status ' + method + logMessage)
     res.status(method).send()
   } else if (method === null) {
     // Drop the connection without responding
-    log('Dropping connection' + logMessage)
+    log.child('http').debug('Dropping connection' + logMessage)
     res.destroy()
   } else if (typeof method === 'string' && method.startsWith('http')) {
     // Redirect to another URL
+    log.child('http').debug('Redirecting to ' + method + logMessage)
     res.redirect(method)
   } else {
     // Fallback to 404
-    log('Return status 404' + logMessage)
+    log.child('http').debug('Return status 404' + logMessage)
     res.status(404).send()
   }
 }
@@ -75,11 +77,10 @@ export function respondToInvalidRequest (res: Response, defaultResponse: number 
  * same privacy policy as any other invalid request.
  */
 export function errorHandler (err: unknown, req: Request, res: Response, _next: NextFunction): void {
-  log.error('Error handling ' + req.method + ' ' + req.path + ' - ' +
-    (err instanceof Error ? (err.stack || err.message) : String(err)))
+  log.error('Error handling ' + req.method + ' ' + maskPath(req.path), err)
   if (res.headersSent) {
     res.end()
     return
   }
-  respondToInvalidRequest(res, 404, 'Unhandled error for ' + req.path)
+  respondToInvalidRequest(res, 404, 'Unhandled error for ' + maskPath(req.path))
 }

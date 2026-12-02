@@ -9,7 +9,7 @@ export const CORE_PUBLIC_DIR = resolve(__dirname, '../public')
 /**
  * Apply the response headers configured under `ipp.responseHeaders` to the
  * given Response. Used by route handlers to attach the default Cache-Control
- * and CORS values from `config.json`.
+ * and CORS values from `IPP_RESPONSE_HEADERS`.
  */
 export function addResponseHeaders (res: Response): void {
   Object.entries(getConfigOption('ipp.responseHeaders', {}) as { [key: string]: string })

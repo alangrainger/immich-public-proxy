@@ -1,15 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { Asset, AssetType, KeyType, loadConfig, SharedLink } from '@ipp/core'
 import { buildAssetMetadata } from '../src/gallery/metadata'
-import { removedMetadataSwitches } from '../src/gallery/exif'
 
 // buildAssetMetadata is the lazy-flow counterpart to the gallery builder's
 // per-item baking; it must apply the same showMetadata kill-switch and
 // ipp.showMetadata.* gating so nothing leaks that the operator didn't opt into.
 
 function setConfig (config: unknown) {
-  process.env.CONFIG = JSON.stringify(config)
-  loadConfig()
+  loadConfig({ overrides: config })
 }
 
 const asset = (): Asset => ({
@@ -44,7 +42,6 @@ const share = (showMetadata?: boolean): SharedLink => ({
 
 describe('buildAssetMetadata', () => {
   beforeEach(() => {
-    delete process.env.CONFIG
     loadConfig()
   })
 
@@ -67,14 +64,6 @@ describe('buildAssetMetadata', () => {
       width: 3000,
       height: 4000
     })
-  })
-
-  it('finds the removed metadata master switches, whatever their value', () => {
-    setConfig({ ipp: { showMetadata: { exif: { enabled: false, gps: true }, location: { enabled: true } } } })
-    expect(removedMetadataSwitches()).toEqual(['ipp.showMetadata.exif.enabled', 'ipp.showMetadata.location.enabled'])
-
-    setConfig({ ipp: { showMetadata: { exif: { make: true } } } })
-    expect(removedMetadataSwitches()).toEqual([])
   })
 
   it('omits dimensions when Immich has no asset-level width / height', () => {

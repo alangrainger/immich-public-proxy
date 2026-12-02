@@ -1,6 +1,8 @@
-import { Asset, AssetVisibility, getConfigOption, KeyType, log, SharedLink, TtlLruCache } from '@ipp/core'
+import { Asset, AssetVisibility, getConfigOption, KeyType, log as rootLog, SharedLink, TtlLruCache } from '@ipp/core'
 import { DownloadAll } from './types'
 import dayjs from 'dayjs'
+
+const log = rootLog.child('share')
 
 /**
  * Decide whether the given shared link's download UI is shown (the "download
@@ -15,7 +17,7 @@ export function canDownload (share: SharedLink): boolean {
   if (policy === DownloadAll.perImmich) return !!share.allowDownload
   if (policy !== DownloadAll.disabled && !warnedInvalidDownloadPolicy) {
     warnedInvalidDownloadPolicy = true
-    log.warn('ipp.allowDownload is ' + JSON.stringify(policy) + ', which is not 0, 1 or 2. Downloads are off.')
+    log.warn('IPP_ALLOW_DOWNLOAD is ' + JSON.stringify(policy) + ', which is not 0, 1 or 2. Downloads are off.')
   }
   return false
 }

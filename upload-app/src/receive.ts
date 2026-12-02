@@ -1,7 +1,7 @@
 import { pipeline, Readable } from 'stream'
 import { Request, Response } from 'express-serve-static-core'
 import dayjs from 'dayjs'
-import { abortOnClose, KeyType, log, respondToInvalidRequest, SharedLink } from '@ipp/core'
+import { abortOnClose, KeyType, log as rootLog, maskKey, respondToInvalidRequest, SharedLink } from '@ipp/core'
 import { askName, byteBudget, fieldSeparator, filenamePrefix, maxFileSize, rateLimit } from './config'
 import { uploaderSlug, uploadFilename } from './filename'
 import { ForwardResult, forwardUpload, IncomingUpload } from './forward'
@@ -10,6 +10,8 @@ import { createIdleTimeoutStream, IdleTimeoutError } from './idleTimeoutStream'
 import { createWindowBudget } from './limits'
 import { buildNotification, sendNotification } from './notify'
 import { formatSize, isUploadableName, isUploadableType } from './shared/upload'
+
+const log = rootLog.child('upload')
 
 /*
   The visitor-facing half of the upload path: validate one request, then
@@ -171,7 +173,7 @@ export function finishUpload (res: Response, admitted: Admitted, result: Forward
   }
 
   const { link, filename, mimeType, uploader } = admitted
-  log('Received upload ' + filename + ' for share ' + (link.slug || link.id) + ' (Immich result: ' + result.status + ')')
+  log.info('Stored upload ' + filename + ' (' + (result.bytes / 1048576).toFixed(1) + ' MB) for share ' + (link.slug ? maskKey(link.slug) : link.id) + ' (Immich ' + result.status + ')')
   res.json({ status: result.status })
 
   // After the reply, so a slow webhook never holds up the visitor
@@ -190,7 +192,7 @@ export function createUploadReceiver (admit: Admit) {
     if (!admitted) return
 
     const body = pipeline(req, createIdleTimeoutStream(BODY_IDLE_MS, BODY_MIN_BYTES_PER_INTERVAL), err => {
-      if (err instanceof IdleTimeoutError) log('Dropped upload ' + admitted.filename + ': too little received in ' + BODY_IDLE_MS / 1000 + ' s')
+      if (err instanceof IdleTimeoutError) log.warn('Dropped upload ' + admitted.filename + ': too little received in ' + BODY_IDLE_MS / 1000 + ' s')
     })
     const result = await forwardUpload(admitted.permit, incomingUpload(admitted, body), abortOnClose(res))
     finishUpload(res, admitted, result)

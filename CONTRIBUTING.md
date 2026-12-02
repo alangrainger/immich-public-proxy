@@ -53,7 +53,6 @@ shared/                   @ipp/core - read-side only, knows nothing about galler
   public/                 Static assets both apps serve: pico, Inter font, favicon, theme.css (tokens, page base, page header)
   tests/                  Vitest unit tests for core
 app/
-  config.json             Runtime configuration, overrideable via volume or inline
   package.json            IPP's manifest; its version is the release version
   tsconfig.json           Server TypeScript config (compiles src/ to dist/; references shared/)
   tsconfig.client.json    Client TypeScript config (compiles src/client/ + src/shared/ to public/js/)
@@ -81,7 +80,6 @@ app/
     style.css, photoswipe-overrides.css
   tests/                  Vitest unit tests for IPP
 upload-app/               immich-public-proxy-upload - one page per share; streams visitor files to Immich's POST /assets
-  config.json             Default ipp.upload.* options; no responseHeaders
   src/
     index.ts              Express setup and routes, served both under /upload and at the root
     config.ts             Env and ipp.upload.* readers
@@ -99,7 +97,6 @@ upload-app/               immich-public-proxy-upload - one page per share; strea
     client/upload.ts      The page client: queue, XHR uploads with retry, the upload panel
     shared/               Rules, types and icons shared by the server and the page client
   tests/                  Vitest unit tests for the upload app
-docs/                     User docs site (VitePress); docs/README.md explains its structure
 Dockerfile                Multi-stage build; IPP runs from /app as the non-root `node` user
 Dockerfile.upload         The same for the upload service; it also runs from /app
 docker-compose.yml        Reference deployment
@@ -138,11 +135,11 @@ Required environment variables (set in `app/.env` or your shell):
 - `IMMICH_URL` - local URL to your Immich instance. Should not be public.
 - `PUBLIC_BASE_URL` - optional. Public base URL for IPP without trailing slash. Omit to derive from request hostname.
 - `IPP_PORT` - optional. Default 3000.
-- `IPP_CONFIG` - optional. Path to a config file. All variables: `docs/config/environment-variables.md`.
+- `LOG_LEVEL`, `TZ` - logging. All variables, generated from the schema: `CONFIGURATION.md`.
 
-To exercise the full gallery flow you need a real Immich instance you can hit, with at least one public share created. The docs site has the user-facing setup steps (`docs/installation.md`).
+To exercise the full gallery flow you need a real Immich instance you can hit, with at least one public share created. Upstream's setup steps are at https://docs.ipp.nz/installation.
 
-Configuration overrides go in `app/config.json` or inline via env (see `docs/config/index.md`). Always read config through `getConfigOption('ipp.path.to.key', defaultValue)` rather than reading the JSON directly.
+All configuration is environment variables, defined in `shared/src/config/schema.ts` (see `CONFIGURATION.md`). Always read config through `getConfigOption('ipp.path.to.key', defaultValue)`.
 
 ## Build, lint, test
 
@@ -164,13 +161,13 @@ npm run test:watch      # vitest in watch mode
 npm run test:container  # build a podman image and run it locally
 ```
 
-`npm test` runs the pure-function unit tests in `shared/tests/`, `app/tests/` and `upload-app/tests/`, then `docs/tests/`, which checks the config reference pages against both `config.json` files. The apps' tests import `@ipp/core` from its source, so they need no build. Add tests as you touch a pure-function area, and for any new pure logic you introduce. Skip HTTP plumbing.
+`npm test` runs the pure-function unit tests in `shared/tests/`, `app/tests/` and `upload-app/tests/`. `shared/tests/configDocs.test.ts` fails if `CONFIGURATION.md` / `.env.example` are stale: run `npm run docs:config`. The apps' tests import `@ipp/core` from its source, so they need no build. Add tests as you touch a pure-function area, and for any new pure logic you introduce. Skip HTTP plumbing.
 
 Beyond unit tests, exercise the gallery end-to-end against a real Immich instance: happy path plus failure paths (expired share, trashed asset, password protection, very large albums, video range requests).
 
 ## Conventions for adding code
 
-**Configuration.** New options go in `app/config.json` under the appropriate `ipp.*` namespace, read via `getConfigOption`, and documented on the page for their group under `docs/config/` (see `docs/README.md` for the conventions). `npm test` and the docs build fail until the page matches. Prefer a group toggle plus per-field overrides over a single flat boolean when several related toggles cluster, following the `ipp.showMetadata` pattern. Rename a key only in a major version: the old name simply stops being read (no compatibility shim), and the rename gets a row in Renamed config keys (`docs/config/upgrading.md`) plus a line in that release's upgrade notes.
+**Configuration.** New options get one entry in `shared/src/config/schema.ts` (path, default, parser, description; the env name is derived), are read via `getConfigOption`, and `npm run docs:config` regenerates the docs. `npm test` fails until the docs match. **Logging:** use `log.child('<component>')` with the right level (error/warn/info/debug/trace), never raw `console.*` in server code, and mask share keys with `maskKey`/`maskPath`. Prefer a group toggle plus per-field overrides over a single flat boolean when several related toggles cluster, following the `ipp.showMetadata` pattern. Rename a key only in a major version: the old name simply stops being read (no compatibility shim), and the rename gets a line in that release's notes.
 
 **Privacy of responses.** Always return 404 for invalid or upstream-failed requests. Use `respondToInvalidRequest` from `@ipp/core` rather than crafting ad-hoc error responses; it calls IPP's `invalidRequestHandler`, which index.ts registers at startup. Do not surface Immich status codes or error bodies to the client.
 
@@ -192,13 +189,13 @@ Where to put a new function: ask what category of thing it is, not where it gets
 
 ## Documentation
 
-User-facing documentation is the VitePress site in `docs/`, published at https://docs.ipp.nz. Read `docs/README.md` before adding or moving a page: it sets out the four sidebar groups (Getting started, Configuration, Guides, Troubleshooting - one per kind of content in the Diátaxis sense), where each kind of new material belongs, and the page conventions. Run `npm run build` inside `docs/` before pushing; the build fails on dead internal links and on a config reference page that disagrees with `config.json`.
+This fork doesn't carry upstream's VitePress site; its guides stay at https://docs.ipp.nz. Configuration is documented in `CONFIGURATION.md`, generated from the schema.
 
-The root `README.md` is a front door only: pitch, demo, quick start and links. New content goes on the site.
+The root `README.md` is a front door only: pitch, demo, quick start and links.
 
 ## Release process
 
-Releases are triggered by pushing a `v*` tag. The `.github/workflows/ci.yaml` workflow builds both multi-arch (`linux/amd64`, `linux/arm64`) images, `immich-public-proxy` and `immich-public-proxy-upload`, with the same version tags, pushes them to both GHCR and Docker Hub, and attaches a build-provenance attestation to each image in each registry.
+`.github/workflows/ci.yaml` builds both images, `immich-public-proxy` and `immich-public-proxy-upload`, for `linux/amd64` only and pushes them to GHCR. A push to `main` publishes `latest`, the package version and `sha-<short>`; a `v*` tag publishes the semver tags.
 
 Maintainer workflow for a release:
 
@@ -212,7 +209,7 @@ Do not push tags as part of a PR; releases are cut by the maintainer.
 For anything non-trivial, open a [Feature Request discussion](https://github.com/alangrainger/immich-public-proxy/discussions/categories/feature-requests) first. The maintainer would rather discuss fit with the read-only/lean philosophy before you spend time on a PR.
 
 - Branch from `main`.
-- Update the page under `docs/config/` if you added or changed config keys, following `docs/README.md`.
+- Run `npm run docs:config` if you added or changed config keys.
 - If your change has a user-visible behavior, include a one-line note in the PR description about how to exercise it.
 
 ## What will not be accepted
@@ -239,6 +236,5 @@ If you are an AI coding agent working on this repo, the rules above apply to you
 - **Do not add error handling for cases that cannot happen.** Trust internal invariants. Validate only at the boundary (incoming request, Immich response).
 - **Default to writing no comments.** Add a comment only when the *why* is non-obvious: a security-relevant invariant, a workaround for a specific upstream bug, or behavior that would surprise a careful reader. Do not narrate the *what*.
 - **Match the project's existing style.** Server-side Preact SSR, TypeScript ES modules on the client (compiled by `tsc`, no bundler, no framework), plain CSS. Do not introduce new patterns without discussion.
-- **Docs changes follow `docs/README.md`.** New material goes in the sidebar group that matches its kind (tutorial, reference, guide, troubleshooting); published page paths stay stable; defaults are checked against `app/config.json`.
 
 If something in this guide conflicts with an instruction you have been given, stop and raise the conflict rather than silently working around it.

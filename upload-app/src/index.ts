@@ -3,22 +3,21 @@
 import 'dotenv/config'
 import express, { RequestHandler, Router } from 'express'
 import { Request, Response } from 'express-serve-static-core'
-import { resolve } from 'path'
-import dayjs from 'dayjs'
 import { h } from 'preact'
 import {
   addNoStoreHeaders,
+  accessLog,
   asyncHandler,
+  bootstrap,
   CORE_PUBLIC_DIR,
   decodeCookie,
-  enforceMinimumImmichVersion,
   errorHandler,
   getKeyTypeFromShare,
   healthcheckHandler,
   invalidPasswordResponse,
   isKey,
   KeyType,
-  loadConfig,
+  listen,
   Password,
   renderPage,
   respondToInvalidRequest,
@@ -37,11 +36,10 @@ import { ASSET_VERSION } from './version'
 import { UploadPage } from './view/upload'
 
 /*
-  Must run before any code that calls getConfigOption. The bundled
-  config.json sits one level above this file, which is /app/config.json in
-  the image.
+  Must run before any code that calls getConfigOption: reads every IPP_*
+  environment variable (see CONFIGURATION.md) and sets up logging.
 */
-loadConfig({ defaultPath: resolve(__dirname, '../config.json') })
+bootstrap('upload', decodeURIComponent(ASSET_VERSION))
 
 const admit = createUploadAdmission()
 const receiveUpload = createUploadReceiver(admit)
@@ -51,6 +49,7 @@ const inProduction = process.env.NODE_ENV === 'production'
 
 const app = express()
 app.disable('x-powered-by')
+app.use(accessLog())
 
 /*
   The server has no whole-request timeout (see `requestTimeout` at the end),
@@ -114,7 +113,7 @@ type ShareResolution =
 /** Validate the share in the URL against Immich, with the password from the session cookie. */
 async function resolveShare (req: Request): Promise<ShareResolution> {
   const keyType = getKeyTypeFromShare(req.params.shareType)
-  if (slugLinksDisabled(keyType)) return { ok: false, reason: 'Slug links are disabled in config.json' }
+  if (slugLinksDisabled(keyType)) return { ok: false, reason: 'Slug links are disabled (IPP_ALLOW_SLUG_LINKS=false)' }
   if (!isKey(req.params.key)) return { ok: false, reason: 'Invalid key for ' + req.path }
   const share = await getShare(req.params.key, keyType, req.password)
   if (!share.valid) return { ok: false, reason: 'Invalid share link' }
@@ -202,25 +201,7 @@ app.all('*', (req, res) => {
 
 app.use(errorHandler)
 
-process.on('uncaughtException', (err) => {
-  console.error('There was an uncaught error', err)
-  server.close()
-  process.exit(1)
-})
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('Unhandled Rejection at:', promise, 'reason:', reason)
-})
-process.on('SIGTERM', () => {
-  console.log('Received SIGTERM. Gracefully shutting down...')
-  server.close()
-  process.exit(0)
-})
-
-const port = Number(process.env.IPP_PORT) || 3000
-const server = app.listen(port, () => {
-  console.log(dayjs().format() + ' Upload service started on port ' + port)
-  enforceMinimumImmichVersion().catch(() => {})
-})
+const server = listen(app, 'Upload service')
 /*
   A large video on a phone uplink outlasts any whole-request limit; the body
   has an idle timeout instead, and the connection rules at the top of this

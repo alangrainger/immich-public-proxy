@@ -1,7 +1,9 @@
 import { Readable } from 'stream'
 import crypto from 'crypto'
-import { apiUrl, authHeaders, buildUrl, log, streamingRequestInit } from '@ipp/core'
+import { apiUrl, authHeaders, buildUrl, log as rootLog, streamingRequestInit } from '@ipp/core'
 import { UploadPermit, assertPermit } from './gate'
+
+const log = rootLog.child('upload')
 
 /**
  * Everything forwarded about one file, already validated by `receive.ts`.

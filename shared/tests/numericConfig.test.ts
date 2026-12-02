@@ -10,12 +10,10 @@ import { getNumericConfigOption } from '../src/config/access'
 */
 
 function loadConfigFrom (config: Record<string, unknown>) {
-  process.env.CONFIG = JSON.stringify(config)
-  loadConfig()
+  loadConfig({ overrides: config })
 }
 
 afterEach(() => {
-  delete process.env.CONFIG
   loadConfig()
 })
 

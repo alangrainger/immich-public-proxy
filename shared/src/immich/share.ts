@@ -1,9 +1,12 @@
 import dayjs from 'dayjs'
 import { KeyType, SharedLink, SharedLinkResult } from '../types'
 import { getConfigOption } from '../config/access'
-import { log } from '../utils/log'
+import { log as rootLog } from '../utils/log'
+import { maskKey } from '../utils/mask'
 import { cachedPromise, TtlLruCache } from '../utils/ttlLruCache'
 import { apiUrl, buildUrl } from './client'
+
+const log = rootLog.child('immich')
 
 /*
   Immich replaced the deprecated `?password=...` query-param auth for shared
@@ -55,7 +58,7 @@ export async function fetchSharedLink (key: string, keyType: KeyType = KeyType.k
         link.password = password
         if (link.expiresAt && dayjs(link.expiresAt) < dayjs()) {
           // This link has expired
-          log('Expired link ' + key)
+          log.info('Expired link ' + maskKey(key))
         } else {
           return {
             valid: true,
@@ -67,7 +70,7 @@ export async function fetchSharedLink (key: string, keyType: KeyType = KeyType.k
         // Check the message to distinguish between the two cases.
         if (jsonBody?.message === 'Invalid share key' || jsonBody?.message === 'Invalid share slug') {
           // Known invalid key/slug - treat as invalid request
-          log('Invalid share key ' + key)
+          log.info('Invalid share key ' + maskKey(key))
         } else {
           // Default: treat as password required (fail-safe)
           return {
@@ -76,19 +79,18 @@ export async function fetchSharedLink (key: string, keyType: KeyType = KeyType.k
           }
         }
       } else {
-        console.log(JSON.stringify(jsonBody))
+        log.warn('Immich answered ' + res.status + ' for share ' + maskKey(key))
+        log.debug('Immich response body: ' + JSON.stringify(jsonBody).slice(0, 500))
       }
     }
   } else {
     // Otherwise return failure
-    log('Immich response ' + res.status + ' for key ' + key)
+    log.error('Unexpected non-JSON response ' + res.status + ' (' + (res.headers.get('Content-Type') || 'no content type') +
+      ') from the Immich API at ' + apiUrl() + ' for share ' + maskKey(key) + '. Make sure the container can reach this path.')
     try {
-      console.log(res.headers.get('Content-Type'))
-      console.log((await res.text()).slice(0, 500))
-      log('Unexpected response from Immich API at ' + apiUrl())
-      log('Please make sure the IPP container is able to reach this path.')
+      log.debug('Response body: ' + (await res.text()).slice(0, 500))
     } catch (e) {
-      console.log(e)
+      log.debug('Could not read response body', e)
     }
   }
   return {

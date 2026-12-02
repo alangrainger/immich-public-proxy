@@ -1,0 +1,125 @@
+<!-- Generated from shared/src/config/schema.ts by `npm run docs:config`. Do not edit by hand. -->
+
+# Configuration
+
+Everything is configured with environment variables; there is no JSON config file.
+Unset variables use the default shown. Invalid values are logged as a warning and the default is used,
+and unknown `IPP_*` variables are reported at startup (with a suggestion if it looks like a typo).
+
+Booleans accept `true/false`, `1/0`, `yes/no` or `on/off`. JSON values must be a single-line JSON object.
+The **App** column says which container reads the variable: IPP, the upload service, or both.
+
+## Runtime
+
+| Variable | App | Description |
+|---|---|---|
+| `IMMICH_URL` | Both | Required. Immich as reached from inside the container, e.g. http://immich_server:2283. |
+| `PUBLIC_BASE_URL` | Both | Public URL of IPP, no trailing slash. Used for og:image link previews; the upload service links back with it. |
+| `IPP_PORT` | Both | Port to listen on inside the container. Default 3000. |
+| `LOG_LEVEL` | Both | error \| warn \| info \| debug \| trace. Default info. debug adds a per-request access log and the full effective config. |
+| `TZ` | Both | Time zone for log timestamps, e.g. America/New_York. Default UTC. |
+| `IMMICH_API_KEY` | Upload | Only for the tag-uploads CLI. |
+
+## General
+
+| Variable | Default | Accepts | App | Description |
+|---|---|---|---|---|
+| `IPP_ALLOW_DOWNLOAD` | `0` | 0 \| 1 \| 2 | IPP | Show download buttons: 0 = never, 1 = follow each share's Immich "Allow download" setting, 2 = always. |
+| `IPP_MAX_DOWNLOAD_QUALITY` | `original` | preview \| fullsize \| original | IPP | Highest quality served for downloads (download button and zip). |
+| `IPP_DOWNLOADED_FILENAME` | `2` | 0 \| 1 \| 2 | IPP | Downloaded file names: 0 = original filename, 1 = Immich asset ID, 2 = anonymous share prefix + position. |
+| `IPP_MAX_ZOOM_QUALITY` | `preview` | preview \| fullsize | IPP | Highest quality the lightbox loads when zooming past fit-to-screen. |
+| `IPP_MOTION_PHOTOS` | `true` | true \| false | IPP | Show motion photos (Live Photos): thumbnail indicator and a play toggle in the lightbox. |
+| `IPP_SHOW_HOME_PAGE` | `true` | true \| false | IPP | Show the IPP shield page at / and /share. |
+| `IPP_ALLOW_SLUG_LINKS` | `true` | true \| false | Both | Serve shares that have a custom Immich URL at /s/&lt;slug&gt; as well as /share/&lt;key&gt;. |
+| `IPP_UPLOAD_URL` | `/upload` | text | IPP | Where the upload service is served: a path on this host or an absolute http(s) URL. Empty hides the "Add photos" button. |
+| `IPP_SHARE_CACHE_TIME` | `120` | number &gt;= 1 | IPP | Seconds a share's photo list is cached in memory before asking Immich again. |
+| `IPP_CUSTOM_INVALID_RESPONSE` | `false` | false \| &lt;status code&gt; \| drop \| &lt;http(s) URL&gt; | Both | Response for invalid requests: false = 404, a status code, drop = close the connection, or a URL to redirect to. |
+| `IPP_RESPONSE_HEADERS` | `{"Cache-Control":"public, max-age=2592000","Access-Control-Allow-Origin":"*"}` | JSON object | Both | Headers sent with photos, videos and static files. |
+
+## Metadata shown to visitors
+
+| Variable | Default | Accepts | App | Description |
+|---|---|---|---|---|
+| `IPP_SHOW_METADATA_DESCRIPTION_CAPTION` | `false` | true \| false | IPP | Show the asset description as a caption in the lightbox. |
+| `IPP_SHOW_METADATA_DESCRIPTION_SIDEBAR` | `false` | true \| false | IPP | Show the asset description in the info sidebar. |
+| `IPP_SHOW_METADATA_EXIF_DATE_TIME_ORIGINAL` | `false` | true \| false | IPP | Show the date taken in the info sidebar. |
+| `IPP_SHOW_METADATA_EXIF_TIME_ZONE` | `false` | true \| false | IPP | Show the time zone with the date taken. |
+| `IPP_SHOW_METADATA_EXIF_FILE_NAME` | `false` | true \| false | IPP | Show the original file name. |
+| `IPP_SHOW_METADATA_EXIF_DIMENSIONS` | `false` | true \| false | IPP | Show the image dimensions. |
+| `IPP_SHOW_METADATA_EXIF_FILE_SIZE` | `false` | true \| false | IPP | Show the file size. |
+| `IPP_SHOW_METADATA_EXIF_MAKE` | `false` | true \| false | IPP | Show the camera make. |
+| `IPP_SHOW_METADATA_EXIF_MODEL` | `false` | true \| false | IPP | Show the camera model. |
+| `IPP_SHOW_METADATA_EXIF_LENS_MODEL` | `false` | true \| false | IPP | Show the lens model. |
+| `IPP_SHOW_METADATA_EXIF_EXPOSURE_TIME` | `false` | true \| false | IPP | Show the exposure time. |
+| `IPP_SHOW_METADATA_EXIF_ISO` | `false` | true \| false | IPP | Show the ISO. |
+| `IPP_SHOW_METADATA_EXIF_F_NUMBER` | `false` | true \| false | IPP | Show the aperture (f-number). |
+| `IPP_SHOW_METADATA_EXIF_FOCAL_LENGTH` | `false` | true \| false | IPP | Show the focal length. |
+| `IPP_SHOW_METADATA_LOCATION_CITY` | `false` | true \| false | IPP | Show the city. |
+| `IPP_SHOW_METADATA_LOCATION_STATE` | `false` | true \| false | IPP | Show the state / region. |
+| `IPP_SHOW_METADATA_LOCATION_COUNTRY` | `false` | true \| false | IPP | Show the country. |
+| `IPP_SHOW_METADATA_LOCATION_GPS` | `false` | true \| false | IPP | Show GPS coordinates. |
+| `IPP_SHOW_METADATA_LOCATION_WEB_LINK` | `true` | true \| false | IPP | Link shown location fields to a web map. |
+
+## Gallery
+
+| Variable | Default | Accepts | App | Description |
+|---|---|---|---|---|
+| `IPP_GALLERY_SHOW_TITLE` | `true` | true \| false | IPP | Show the album title (or share description) on the gallery page. |
+| `IPP_GALLERY_SHOW_DESCRIPTION` | `false` | true \| false | IPP | Show the album description below the title. |
+| `IPP_GALLERY_SHOW_EXPIRY_DATE` | `false` | true \| false | IPP | Show the share's expiry date next to the item count. |
+| `IPP_GALLERY_EXPIRY_DATE_FORMAT` | `YYYY-MM-DD` | text | IPP | dayjs format string for the expiry date. |
+| `IPP_GALLERY_EXPIRY_DATE_LOCALE` | *(empty)* | text | IPP | dayjs locale code for named date tokens (e.g. de, fr, en-gb). Empty = English. |
+| `IPP_GALLERY_SHOW_DOWNLOAD_ZIP` | `true` | true \| false | IPP | Show the "download all" and multi-select download buttons (needs downloads allowed). |
+| `IPP_GALLERY_GROUP_BY_DATE` | `false` | false \| month \| day | IPP | Group gallery thumbnails under date headers. |
+| `IPP_GALLERY_SINGLE_IMAGE` | `false` | true \| false | IPP | Show a gallery page for a single-image share instead of the image file. |
+| `IPP_GALLERY_SINGLE_VIDEO` | `true` | true \| false | IPP | Show a gallery page for a single-video share instead of the video file. |
+| `IPP_GALLERY_SINGLE_ITEM_AUTO_OPEN` | `true` | true \| false | IPP | Open the lightbox automatically on single-item gallery pages. |
+| `IPP_GALLERY_CACHE_TIME` | `300` | number &gt;= 0 | IPP | Seconds browsers and CDNs may cache the gallery page. |
+
+## Lightbox
+
+| Variable | Default | Accepts | App | Description |
+|---|---|---|---|---|
+| `IPP_LIGHTBOX_SHOW_ARROWS` | `true` | true \| false | IPP | Show prev/next arrows on desktop. |
+| `IPP_LIGHTBOX_MOBILE_ARROWS` | `false` | true \| false | IPP | Show prev/next arrows on mobile (under 640px wide). |
+| `IPP_LIGHTBOX_SHOW_DOWNLOAD` | `true` | true \| false | IPP | Show a download button in the lightbox toolbar (needs downloads allowed). |
+| `IPP_LIGHTBOX_AUTO_PLAY_VIDEOS` | `false` | true \| false | IPP | Autoplay videos when their slide opens (falls back to muted if blocked). |
+| `IPP_LIGHTBOX_OPTIONS` | `{}` | JSON object | IPP | Extra PhotoSwipe options, e.g. {"wheelToZoom": true}. |
+
+## Upload service
+
+| Variable | Default | Accepts | App | Description |
+|---|---|---|---|---|
+| `IPP_UPLOAD_MAX_FILE_SIZE` | `500` | number &gt;= 1 | Upload | Largest single file accepted, in MB. |
+| `IPP_UPLOAD_CHUNK_SIZE` | `0` | number &gt;= 0 | Upload | Send larger files in chunks of this many MB (for proxies with request limits). 0 = off. |
+| `IPP_UPLOAD_RATE_LIMIT` | `60` | number &gt;= 0 | Upload | Files per minute per visitor address per share. 0 = no limit. |
+| `IPP_UPLOAD_BYTE_BUDGET` | `10240` | number &gt;= 0 | Upload | MB accepted per share per hour, all visitors together. 0 = no limit. |
+| `IPP_UPLOAD_FILENAME_PREFIX` | `ipp_upload_` | text | Upload | Prefix added to every stored filename. |
+| `IPP_UPLOAD_NOTICE` | `Uploaded photos may not appear in the gallery immediately.` | text | Upload | Text shown below the upload area. Empty hides it. |
+| `IPP_UPLOAD_ASK_NAME` | `true` | true \| false | Upload | Show the optional "Your name" field; the name goes into the stored filename. |
+| `IPP_UPLOAD_FIELD_SEPARATOR` | `,` | text | Upload | Single character that ends each visitor field in a stored filename. |
+| `IPP_UPLOAD_NOTIFY_URL` | *(empty)* | text | Upload | URL that receives a JSON POST per stored file. Empty = off. |
+| `IPP_UPLOAD_NOTIFY_HEADERS` | `{}` | JSON object | Upload | Extra headers for notifications, e.g. {"Authorization": "Bearer ..."}. |
+| `IPP_UPLOAD_NOTIFY_TIMEOUT` | `10000` | number &gt;= 0 | Upload | Milliseconds to wait for the notification URL. |
+
+## Logging
+
+Lines look like `2026-12-01 20:45:12.345 -05:00 INFO  [share] Serving share abc123… (42 items)`.
+Set `TZ` for local timestamps. Share keys are always shortened in logs, since a full key opens the share.
+
+| `LOG_LEVEL` | Adds |
+|---|---|
+| `error` | Failures only: Immich unreachable, crashes, fatal config errors. |
+| `warn` | Wrong passwords, Immich errors, invalid config values, dropped uploads. |
+| `info` | Startup summary, options you set, shares served, zip downloads, uploads stored. |
+| `debug` | One line per request (method, path, status, time, size, client), full effective config, Immich response bodies, stack traces. |
+| `trace` | Every Immich API call and healthcheck requests. |
+
+## Migrating from config.json
+
+Each JSON key becomes its dotted path in upper snake case: `ipp.gallery.singleImage` → `IPP_GALLERY_SINGLE_IMAGE`,
+`ipp.showMetadata.exif.fileSize` → `IPP_SHOW_METADATA_EXIF_FILE_SIZE`. The container refuses to start if `CONFIG`
+or `IPP_CONFIG` is still set, so a leftover config can't be ignored silently.
+
+`IPP_CUSTOM_INVALID_RESPONSE` takes `false`, a status code such as `403`, `drop` (JSON `null`: close the connection),
+or an `http(s)://` URL to redirect to. `IPP_GALLERY_GROUP_BY_DATE` takes `false`, `month` or `day` (`true` = `month`).

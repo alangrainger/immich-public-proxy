@@ -1,21 +1,16 @@
-import { getCurrentConfig } from './loader'
+import { readConfigValue } from './loader'
 
 /**
  * Read a configuration option using dotted notation. Returns `defaultOption`
- * when the path doesn't resolve to a value.
+ * when the path isn't a known option. Values come from `IPP_*` environment
+ * variables (see `schema.ts`), already parsed to their proper type.
  *
  * @example
  *   getConfigOption('ipp.gallery.singleImage', false)
  */
 export function getConfigOption (path: string, defaultOption?: unknown) {
-  const value = path.split('.').reduce(
-    (obj: { [key: string]: unknown }, key) => (obj || {})[key] as { [key: string]: unknown },
-    getCurrentConfig() as { [key: string]: unknown }
-  )
-  if (value === undefined) {
-    return defaultOption
-  }
-  return value
+  const value = readConfigValue(path)
+  return value === undefined ? defaultOption : value
 }
 
 /**

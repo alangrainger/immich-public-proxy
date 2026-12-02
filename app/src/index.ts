@@ -2,7 +2,6 @@
 
 import 'dotenv/config'
 import express from 'express'
-import { resolve } from 'path'
 import {
   addNoStoreHeaders,
   addResponseHeaders,
@@ -11,15 +10,16 @@ import {
   asyncHandler,
   CORE_PUBLIC_DIR,
   decodeCookie,
-  enforceMinimumImmichVersion,
   errorHandler,
   getConfigOption,
+  bootstrap,
   getKeyTypeFromShare,
   healthcheck,
   isId,
   isKey,
   KeyType,
-  loadConfig,
+  listen,
+  accessLog,
   renderPage,
   respondToInvalidRequest,
   sessionMiddleware,
@@ -30,33 +30,21 @@ import {
 } from '@ipp/core'
 import { fetchAssetDetail, getShareByKey, handleShareRequest } from './immich'
 import { buildAssetMetadata } from './gallery/metadata'
-import { removedMetadataSwitches } from './gallery/exif'
 import { assetBuffer } from './stream/asset'
 import { downloadAssets } from './stream/download'
-import dayjs from 'dayjs'
 import { Request } from 'express-serve-static-core'
 import { ImageSize } from './types'
 import { canDownload, findMotionPhotoStill, uploadHealthcheck } from './share'
 import { respondToInvalidRequest as ippInvalidRequestHandler } from './invalidRequestHandler'
-import { ASSET_VERSION } from './version'
+import { APP_VERSION, ASSET_VERSION } from './version'
 import { h } from 'preact'
 import { Home } from './view/home'
 
 /*
-  Must run before any code that calls getConfigOption. The bundled
-  config.json sits one level above this file (src/ in dev, dist/ in the
-  image), which is /app/config.json in the image.
+  Must run before any code that calls getConfigOption: reads every IPP_*
+  environment variable (see CONFIGURATION.md) and sets up logging.
 */
-loadConfig({ defaultPath: resolve(__dirname, '../config.json') })
-
-const removedSwitches = removedMetadataSwitches()
-if (removedSwitches.length) {
-  console.error(dayjs().format() + ' FATAL: The config has ' + removedSwitches.join(' and ') +
-    ', which IPP no longer reads. Every per-field flag set to true in that group would now be shown to visitors. ' +
-    'Remove the key, and set to true only the fields you want visitors to see. ' +
-    'See https://docs.ipp.nz/config/upgrading')
-  process.exit(1)
-}
+bootstrap('ipp', APP_VERSION)
 
 /*
   Route every invalid response, including core's, through IPP's handler file,
@@ -65,6 +53,7 @@ if (removedSwitches.length) {
 setInvalidRequestHandler(ippInvalidRequestHandler)
 
 const app = express()
+app.use(accessLog())
 app.use(sessionMiddleware({ name: 'session' }))
 // For parsing the password unlock form and POSTed JSON payloads
 app.use(express.json())
@@ -104,7 +93,7 @@ type SharedAssetResolution =
 
 async function resolveShare (req: Request, keyType: KeyType): Promise<ShareResolution> {
   if (slugLinksDisabled(keyType)) {
-    return { ok: false, status: 404, reason: 'Slug links are disabled in config.json' }
+    return { ok: false, status: 404, reason: 'Slug links are disabled (IPP_ALLOW_SLUG_LINKS=false)' }
   }
   if (!isKey(req.params.key)) {
     return { ok: false, status: 404, reason: 'Invalid key for ' + req.path }
@@ -176,7 +165,7 @@ app.get('/:shareType(share|s)/:key/:mode(download)?', decodeCookie, asyncHandler
   const keyType = getKeyTypeFromShare(req.params.shareType)
 
   if (slugLinksDisabled(keyType)) {
-    respondToInvalidRequest(res, 404, 'Slug links are disabled in config.json')
+    respondToInvalidRequest(res, 404, 'Slug links are disabled (IPP_ALLOW_SLUG_LINKS=false)')
   } else {
     await handleShareRequest({
       req,
@@ -330,28 +319,4 @@ app.all('*', (req, res) => {
 
 app.use(errorHandler)
 
-// Exit non-zero on an uncaught exception, so Docker restarts the container
-process.on('uncaughtException', (err) => {
-  console.error('There was an uncaught error', err)
-  server.close()
-  process.exit(1)
-})
-/*
-  Log only: with asyncHandler routing request errors into errorHandler, a
-  stray rejection from a background task (the version check, etc.) is not
-  worth killing every in-flight request for.
-*/
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('Unhandled Rejection at:', promise, 'reason:', reason)
-})
-process.on('SIGTERM', () => {
-  console.log('Received SIGTERM. Gracefully shutting down...')
-  server.close()
-  process.exit(0)
-})
-
-const port = Number(process.env.IPP_PORT) || 3000
-const server = app.listen(port, () => {
-  console.log(dayjs().format() + ' Server started on port ' + port)
-  enforceMinimumImmichVersion().catch(e => console.error('Immich version check failed:', e))
-})
+listen(app, 'Immich Public Proxy')

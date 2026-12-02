@@ -35,15 +35,15 @@ RUN rm -rf node_modules \
 
 FROM node:lts-alpine AS runner
 
-RUN apk --no-cache add curl tini
+# tzdata so TZ=America/New_York etc. gives local log timestamps
+RUN apk --no-cache add curl tini tzdata
 
-# At /app, as IPP, so a config.json mounts at the same path in both images
+# At /app, as IPP. All configuration is environment variables (CONFIGURATION.md).
 WORKDIR /app
 COPY --from=builder --chown=root:root /ipp/upload-app/package.json ./
 COPY --from=builder --chown=root:root /ipp/prod_modules ./node_modules
 COPY --from=builder --chown=root:root /ipp/upload-app/dist ./dist
 COPY --from=builder --chown=root:root /ipp/upload-app/public ./public
-COPY --from=builder --chown=root:root /ipp/upload-app/config.json ./
 
 # The code is root-owned and the app runs as node, so a compromised process
 # cannot rewrite it; nothing writes to disk at runtime. The explicit --chown

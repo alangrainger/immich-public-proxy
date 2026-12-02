@@ -6,8 +6,7 @@ import { canDownload } from '../src/share'
 // Immich share's toggle, 2 always. Anything else fails closed.
 
 function setConfig (config: unknown) {
-  process.env.CONFIG = JSON.stringify(config)
-  loadConfig()
+  loadConfig({ overrides: config })
 }
 
 const share = (allowDownload: boolean): SharedLink => ({
@@ -20,7 +19,6 @@ const share = (allowDownload: boolean): SharedLink => ({
 
 describe('canDownload', () => {
   beforeEach(() => {
-    delete process.env.CONFIG
     loadConfig()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })

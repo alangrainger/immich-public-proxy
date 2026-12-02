@@ -5,6 +5,7 @@ import { NextFunction, Request, Response } from 'express-serve-static-core'
 import { decrypt, encrypt } from './encrypt'
 import { isKey } from './immich/client'
 import { log } from './utils/log'
+import { maskKey } from './utils/mask'
 import { toString } from './utils/text'
 
 // Extend the Request type with a `password` property
@@ -102,7 +103,7 @@ export function unlockHandler (req: Request, res: Response) {
  * caller still renders the password page.
  */
 export function invalidPasswordResponse (req: Request, res: Response, key: string) {
-  log('Invalid password for key ' + key)
+  log.child('share').warn('Invalid password for share ' + maskKey(key) + (req.ip ? ' from ' + req.ip : ''))
   res.status(401)
   if (req.session) delete req.session[key]
 }

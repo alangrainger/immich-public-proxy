@@ -13,9 +13,8 @@
 */
 
 import 'dotenv/config'
-import { resolve } from 'path'
 import { parseArgs } from 'util'
-import { apiUrl, loadConfig } from '@ipp/core'
+import { apiUrl, ConfigError, loadConfig } from '@ipp/core'
 import { fieldSeparator, filenamePrefix } from './config'
 import { isUsableSeparator, readUploadFilename, storedPrefix } from './filename'
 
@@ -221,8 +220,14 @@ export async function main (argv: string[]): Promise<number> {
     return 0
   }
 
-  // The same config file as the service, /app/config.json in the image
-  loadConfig({ defaultPath: resolve(__dirname, '../config.json') })
+  // The same IPP_UPLOAD_* environment as the service
+  try {
+    loadConfig({ component: 'tag-uploads' })
+  } catch (e) {
+    if (!(e instanceof ConfigError)) throw e
+    console.error(e.message)
+    return 2
+  }
   const usage = (problem: string) => {
     console.error(problem + '\n\n' + USAGE)
     return 2

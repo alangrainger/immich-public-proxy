@@ -1,6 +1,7 @@
-import dayjs from 'dayjs'
 import { ImmichVersion, KeyType } from '../types'
-import { log } from '../utils/log'
+import { log as rootLog } from '../utils/log'
+
+const log = rootLog.child('immich')
 
 /**
  * Make a request to Immich API. We're not using the SDK to limit
@@ -9,6 +10,7 @@ import { log } from '../utils/log'
 export async function request (endpoint: string, init?: RequestInit) {
   try {
     const res = await fetch(apiUrl() + endpoint, init)
+    log.trace((init?.method || 'GET') + ' ' + endpoint.split('?')[0] + ' -> ' + res.status)
     if (res.status === 200) {
       const contentType = res.headers.get('Content-Type') || ''
       if (contentType.includes('application/json')) {
@@ -17,13 +19,13 @@ export async function request (endpoint: string, init?: RequestInit) {
         return res
       }
     } else {
-      log('Immich API status ' + res.status)
-      console.log(await res.text())
+      log.warn('Immich answered ' + res.status + ' for ' + endpoint.split('?')[0])
+      log.debug('Immich response body: ' + (await res.text()).slice(0, 500))
     }
   } catch (e) {
-    log('Unable to reach Immich on ' + process.env.IMMICH_URL)
-    log(`From the container IPP is running in, run this and check you receive a JSON result: node -e "fetch('${apiUrl()}/server/ping').then(r => r.text()).then(console.log).catch(console.error)"`)
-    log('Avoid testing with curl - curl uses its own DNS resolver and can succeed even when the resolver Node/IPP uses (musl getaddrinfo) fails. See https://github.com/alangrainger/immich-public-proxy/issues/263')
+    log.error('Unable to reach Immich at ' + apiUrl(), e)
+    log.error(`From inside the container, check this prints JSON: node -e "fetch('${apiUrl()}/server/ping').then(r => r.text()).then(console.log).catch(console.error)"`)
+    log.error('Avoid testing with curl - it uses its own DNS resolver and can succeed where Node (musl getaddrinfo) fails. See https://github.com/alangrainger/immich-public-proxy/issues/263')
   }
 }
 
@@ -120,11 +122,12 @@ export function isImmichVersionSupported (version: ImmichVersion): boolean {
 export async function enforceMinimumImmichVersion (): Promise<void> {
   const version = await getImmichVersion()
   if (!version) {
-    log('Could not determine the Immich server version. Check that Immich is reachable and running ' + formatVersion(MIN_IMMICH_VERSION) + ' or newer.')
+    log.warn('Could not determine the Immich server version. Check that Immich is reachable and running ' + formatVersion(MIN_IMMICH_VERSION) + ' or newer.')
     return
   }
   if (!isImmichVersionSupported(version)) {
-    console.error(dayjs().format() + ' FATAL: Immich server is version ' + formatVersion(version) + ', but IPP requires Immich ' + formatVersion(MIN_IMMICH_VERSION) + ' or newer.')
+    log.error('FATAL: Immich server is version ' + formatVersion(version) + ', but IPP requires Immich ' + formatVersion(MIN_IMMICH_VERSION) + ' or newer.')
     process.exit(1)
   }
+  log.info('Connected to Immich ' + formatVersion(version))
 }

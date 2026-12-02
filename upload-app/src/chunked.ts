@@ -2,10 +2,12 @@ import { pipeline, PassThrough, Readable } from 'stream'
 import { finished as streamEnd } from 'stream/promises'
 import crypto from 'crypto'
 import { Request, Response } from 'express-serve-static-core'
-import { KeyType, log, respondToInvalidRequest, SharedLink } from '@ipp/core'
+import { KeyType, log as rootLog, respondToInvalidRequest, SharedLink } from '@ipp/core'
 import { ForwardResult, forwardUpload } from './forward'
 import { Admit, Admitted, BODY_IDLE_MS, BODY_MIN_BYTES_PER_INTERVAL, declaredLength, finishUpload, incomingUpload, refuse } from './receive'
 import { createIdleTimeoutStream, IdleTimeoutError } from './idleTimeoutStream'
+
+const log = rootLog.child('upload')
 
 /*
   A file larger than `ipp.upload.chunkSize` is sent in chunks, for a reverse
@@ -101,7 +103,7 @@ export function createChunkedUploads (opts: { chunkSize: number, idleMs?: number
         remove(id, upload)
         return
       }
-      log('Dropped upload ' + upload.admitted.filename + ': no chunk completed in ' + Math.round(idleMs / 1000) + ' s')
+      log.warn('Dropped upload ' + upload.admitted.filename + ': no chunk completed in ' + Math.round(idleMs / 1000) + ' s')
       abort(id, upload)
     }, idleMs)
   }
@@ -192,7 +194,7 @@ export function createChunkedUploads (opts: { chunkSize: number, idleMs?: number
         }
       } catch (err) {
         // The chunk was cut off; what was written stays written
-        if (err instanceof IdleTimeoutError) log('Dropped a chunk of ' + upload.admitted.filename + ': too little received in ' + BODY_IDLE_MS / 1000 + ' s')
+        if (err instanceof IdleTimeoutError) log.warn('Dropped a chunk of ' + upload.admitted.filename + ': too little received in ' + BODY_IDLE_MS / 1000 + ' s')
       }
       if (upload.writer !== chunk) return { kind: 'conflict', offset: upload.offset }
       upload.writer = undefined

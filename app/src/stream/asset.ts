@@ -121,7 +121,7 @@ export async function assetBuffer (req: IncomingShareRequest, res: Response, ass
     await pipeline(readableFromWeb(data.body), res)
   } catch (e) {
     if (!isClientAbort(e)) {
-      log.warn(`Stream from Immich failed for asset ${asset.id}: ${e instanceof Error ? e.message : String(e)}`)
+      log.child('stream').warn(`Stream from Immich failed for asset ${asset.id}`, e)
     }
   }
 }

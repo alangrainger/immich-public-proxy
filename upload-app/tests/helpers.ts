@@ -1,13 +1,11 @@
 import { AlbumType, KeyType, loadConfig, SharedLink } from '@ipp/core'
 
-/** Load `config` as if it came from the `CONFIG` env var. */
+/** Load `config` as raw overrides on top of the defaults. */
 export function setConfig (config: Record<string, unknown>) {
-  process.env.CONFIG = JSON.stringify(config)
-  loadConfig()
+  loadConfig({ overrides: config })
 }
 
 export function resetConfig () {
-  delete process.env.CONFIG
   loadConfig()
 }
 

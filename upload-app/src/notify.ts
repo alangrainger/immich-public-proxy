@@ -1,6 +1,8 @@
-import { AlbumType, log, SharedLink, title } from '@ipp/core'
+import { AlbumType, log as rootLog, SharedLink, title } from '@ipp/core'
 import { formatSize } from './shared/upload'
 import { notifyConfig } from './config'
+
+const log = rootLog.child('notify')
 
 /*
   Optional upload notification: one JSON POST per stored file to
@@ -71,8 +73,9 @@ export async function sendNotification (notification: UploadNotification): Promi
       signal: AbortSignal.timeout(config.timeoutMs)
     })
     if (!res.ok) log.warn('Upload notification to ' + hostOf(config.url) + ' answered ' + res.status)
+    else log.debug('Upload notification sent to ' + hostOf(config.url))
   } catch (e) {
-    log.warn('Upload notification to ' + hostOf(config.url) + ' failed: ' + (e instanceof Error ? e.message : String(e)))
+    log.warn('Upload notification to ' + hostOf(config.url) + ' failed', e)
   }
 }
 

@@ -1,27 +1,48 @@
-name: Create and publish a Docker image
+name: Build and publish Docker images
 
+# amd64 only, GHCR only. Builds on every push to main (code changes), on
+# version tags, and on demand.
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+    paths-ignore:
+      - '**.md'
+      - '.env.example'
+      - 'LICENSE'
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-push-image:
+  build-and-push:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-      # Required for actions/attest-build-provenance
-      id-token: write
-      attestations: write
 
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: proxy
+            dockerfile: Dockerfile
+            image: ghcr.io/${{ github.repository }}
+          - name: upload
+            dockerfile: Dockerfile.upload
+            image: ghcr.io/${{ github.repository }}-upload
+
+    name: Build ${{ matrix.name }} image
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Get version from package.json
-        run: echo "PACKAGE_VERSION=$(jq -r '.version' app/package.json)" >> $GITHUB_ENV
+        run: echo "PACKAGE_VERSION=$(jq -r '.version' app/package.json)" >> "$GITHUB_ENV"
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -30,100 +51,32 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_HUB_USERNAME }}
-          password: ${{ secrets.DOCKER_HUB_TOKEN }}
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Extract Docker image metadata
+      - name: Extract image metadata
         id: metadata
         uses: docker/metadata-action@v5
         with:
-          images: |
-            ${{ github.repository }}
-            ghcr.io/${{ github.repository }}
+          images: ${{ matrix.image }}
           tags: |
-            type=semver,pattern={{version}},value=v${{ env.PACKAGE_VERSION }}
-            type=semver,pattern={{major}}.{{minor}},value=v${{ env.PACKAGE_VERSION }}
-            type=semver,pattern={{major}},value=v${{ env.PACKAGE_VERSION }}
-            type=raw,value=latest,enable=${{ !contains(env.PACKAGE_VERSION, '-') }}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ env.PACKAGE_VERSION }},enable={{is_default_branch}}
+            type=sha,format=short
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
 
-      - name: Build and push Docker image
-        id: build
-        uses: docker/build-push-action@v5
+      - name: Build and push
+        uses: docker/build-push-action@v6
         with:
           context: .
-          file: Dockerfile
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
           push: true
-          platforms: linux/amd64,linux/arm64
+          provenance: false
           build-args: |
             PACKAGE_VERSION=${{ env.PACKAGE_VERSION }}
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
-          annotations: ${{ steps.metadata.outputs.annotations }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Attest GHCR image
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-name: ghcr.io/${{ github.repository }}
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
-
-      - name: Attest Docker Hub image
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-name: docker.io/${{ github.repository }}
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
-
-      - name: Extract upload image metadata
-        id: upload-metadata
-        uses: docker/metadata-action@v5
-        with:
-          images: |
-            ${{ github.repository }}-upload
-            ghcr.io/${{ github.repository }}-upload
-          tags: |
-            type=semver,pattern={{version}},value=v${{ env.PACKAGE_VERSION }}
-            type=semver,pattern={{major}}.{{minor}},value=v${{ env.PACKAGE_VERSION }}
-            type=semver,pattern={{major}},value=v${{ env.PACKAGE_VERSION }}
-            type=raw,value=latest,enable=${{ !contains(env.PACKAGE_VERSION, '-') }}
-
-      - name: Build and push upload image
-        id: upload-build
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: Dockerfile.upload
-          push: true
-          platforms: linux/amd64,linux/arm64
-          build-args: |
-            PACKAGE_VERSION=${{ env.PACKAGE_VERSION }}
-          tags: ${{ steps.upload-metadata.outputs.tags }}
-          labels: ${{ steps.upload-metadata.outputs.labels }}
-          annotations: ${{ steps.upload-metadata.outputs.annotations }}
-          cache-from: type=gha,scope=upload
-          cache-to: type=gha,mode=max,scope=upload
-
-      - name: Attest GHCR upload image
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-name: ghcr.io/${{ github.repository }}-upload
-          subject-digest: ${{ steps.upload-build.outputs.digest }}
-          push-to-registry: true
-
-      - name: Attest Docker Hub upload image
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-name: docker.io/${{ github.repository }}-upload
-          subject-digest: ${{ steps.upload-build.outputs.digest }}
-          push-to-registry: true
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

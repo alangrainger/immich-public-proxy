@@ -9,7 +9,6 @@ import { dateSortComparator, displayOrder } from '../src/gallery/order'
 */
 
 afterEach(() => {
-  delete process.env.CONFIG
   loadConfig()
 })
 
@@ -91,8 +90,7 @@ describe('displayOrder', () => {
   })
 
   it('sorts by local time when date grouping is on, so buckets stay contiguous', () => {
-    process.env.CONFIG = JSON.stringify({ ipp: { gallery: { groupByDate: 'day' } } })
-    loadConfig()
+    loadConfig({ overrides: { ipp: { gallery: { groupByDate: 'day' } } } })
     expect(ids(displayOrder(album(), 'asc'))).toEqual(['c', 'b', 'a'])
     // Newest-first without an album order
     expect(ids(displayOrder(album()))).toEqual(['a', 'b', 'c'])

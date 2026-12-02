@@ -1,7 +1,7 @@
 # Immich Public Proxy
 
 <p align="center" width="100%">
-<img src="docs/public/ipp.svg" width="180" height="180">
+<img src="app/public/images/ipp.svg" width="180" height="180">
 </p>
 
 <p align="center" width="100%">
@@ -12,14 +12,26 @@
 <a href="https://demo.ipp.nz/s/demo-gallery"><img alt="Open demo gallery" src="https://badgen.net/static/↗🖼️/live%20demo/green?scale=1.1"></a>
 </p>
 
-Share your Immich photos and albums in a safe way without exposing your Immich instance to the public. 
+Share your Immich photos and albums in a safe way without exposing your Immich instance to the public.
+
+> **About this fork** ([upmcplanetracker/immich-public-proxy](https://github.com/upmcplanetracker/immich-public-proxy))
+>
+> - **No JSON config.** Every option is an environment variable, e.g. `IPP_GALLERY_SINGLE_IMAGE=true`.
+>   Full list with defaults: **[CONFIGURATION.md](CONFIGURATION.md)**; starter file: [.env.example](.env.example).
+>   `CONFIG` / `IPP_CONFIG` are rejected at startup so an old config can't be silently ignored.
+> - **Better logs.** `LOG_LEVEL=error|warn|info|debug|trace`, local-time timestamps via `TZ`, component tags,
+>   share keys masked, a per-request access log at `debug`. See [Logging](CONFIGURATION.md#logging).
+> - **Images:** `ghcr.io/upmcplanetracker/immich-public-proxy` and `…-upload`, linux/amd64 only.
+>
+> Guides on docs.ipp.nz still apply, except that config examples there use JSON: convert each key with
+> the table in [CONFIGURATION.md](CONFIGURATION.md#migrating-from-configjson).
 
 **This does not need an API key, or any privileged access to Immich.** Setup takes less than a minute, and you never need to touch it again as all of your sharing stays managed within Immich.
 
 See a [Live demo gallery](https://demo.ipp.nz/s/demo-gallery) serving straight out of my own Immich instance.
 
 <p align="center" width="100%">
-<img src="docs/public/screenshot.webp" width="602" height="414" border="1px solid white">
+<img src="https://raw.githubusercontent.com/alangrainger/immich-public-proxy/main/docs/public/screenshot.webp" width="602" height="414" border="1px solid white">
 </p>
 
 ## About this project
@@ -39,7 +51,7 @@ Visitors can optionally add their own photos and videos to a share, for example 
 
 ## Quick start
 
-1. Download the [docker-compose.yml](https://github.com/alangrainger/immich-public-proxy/blob/main/docker-compose.yml) file.
+1. Download the [docker-compose.yml](docker-compose.yml) file.
 2. Set `IMMICH_URL` to the local (not public) URL of your Immich server, and `PUBLIC_BASE_URL` to the public URL of IPP.
 3. Run `docker-compose up -d` and check that `https://photos.example.com/share/healthcheck` responds.
 4. In Immich's **Server Settings**, set the "External domain" to your IPP URL. Every link Immich generates from now on
@@ -54,7 +66,7 @@ Full instructions, including Kubernetes: **[Installation](https://docs.ipp.nz/in
 Everything is at **[docs.ipp.nz](https://docs.ipp.nz)**:
 
 - [Installation](https://docs.ipp.nz/installation) and [Sharing from Immich](https://docs.ipp.nz/how-to-use)
-- [Configuration](https://docs.ipp.nz/config/): downloads, gallery layout, lightbox, metadata privacy, error responses
+- Configuration for this fork: **[CONFIGURATION.md](CONFIGURATION.md)** (environment variables only)
 - Guides: [let visitors send photos back](https://docs.ipp.nz/visitor-uploads),
   [single domain with Immich](https://docs.ipp.nz/running-on-single-domain),
   [redirect your root domain to a share](https://docs.ipp.nz/redirect-root-to-share),

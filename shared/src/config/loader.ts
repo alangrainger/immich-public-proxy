@@ -1,59 +1,210 @@
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
+import { configureLogging, isLevelEnabled, log } from '../utils/log'
+import { OPTIONS, OptionDef, RUNTIME_ENV } from './schema'
 
 export type Config = Record<string, unknown>
 
-/** Where each app keeps its config file. */
+/** Where each value in the effective config came from. */
+export type ConfigSource = 'default' | 'env' | 'override'
+
 export interface LoadConfigOptions {
-  /** Absolute path of the bundled config file, used when `IPP_CONFIG` is unset. */
-  defaultPath?: string
+  /** Environment to read; defaults to `process.env`. */
+  env?: NodeJS.ProcessEnv
+  /**
+   * Nested values applied on top of env, as-is with no parsing. For tests
+   * only: lets them inject edge-case values (wrong types, NaN) that env
+   * parsing would reject before the call site's own guards could see them.
+   */
+  overrides?: Config
+  /** Tag for log lines from this app (`ipp`, `upload`). */
+  component?: string
 }
 
-// Module-level cache populated by `loadConfig()`. Access through
-// `getCurrentConfig()` rather than importing directly; that gives
-// `config/access.ts` a stable read path even before `loadConfig()` has
-// been called (returning an empty object so calls fall back to defaults).
-let currentConfig: Config = {}
+/** Variables from the JSON-config era that this fork no longer reads. */
+export const LEGACY_CONFIG_VARS = ['CONFIG', 'IPP_CONFIG'] as const
+
+/** Thrown by `loadConfig` when the environment can't be used as-is. */
+export class ConfigError extends Error {}
+
+const clog = log.child('config')
+
+// Effective config, flattened: dotted path -> value. Starts at the schema
+// defaults so reads before loadConfig() (module-level code, tests) are sane.
+let current = new Map<string, unknown>(OPTIONS.map(o => [o.path, o.default]))
+let sources = new Map<string, ConfigSource>(OPTIONS.map(o => [o.path, 'default']))
 
 /**
- * Read the runtime configuration from `process.env.CONFIG` (an inline JSON
- * string, typically set in docker-compose) or from the config file, cache
- * the result, and return it.
+ * Build the runtime configuration from schema defaults and `IPP_*`
+ * environment variables, cache it, and return it as a nested object.
  *
- * The default path comes from the app, not from this module's location:
- * core is compiled into its own package, so a path relative to `__dirname`
- * would point inside `@ipp/core` instead of at the app's bundled file.
+ * Invalid values log a warning naming the variable and keep the default, so a
+ * typo never takes the service down or leaks NaN into a comparison. Unknown
+ * `IPP_*` variables are warned about too (they're almost always typos).
  *
- * Called once from each app's `index.ts` at startup. Safe to call again in
- * tests with a fresh env to reset state.
+ * Throws `ConfigError` if a legacy JSON variable (`CONFIG`, `IPP_CONFIG`) is
+ * set: silently ignoring a whole config file would be worse than refusing to
+ * start.
+ *
+ * Called once from each app's entry point; safe to call again (tests).
  */
-export function loadConfig ({ defaultPath }: LoadConfigOptions = {}): Config {
-  let config: Config = {}
-  try {
-    if (process.env.CONFIG) {
-      // Attempt to parse docker-compose config string into JSON (if specified)
-      config = JSON.parse(process.env.CONFIG)
-    } else {
-      // IPP_CONFIG (if set) is taken as-is for absolute paths, or resolved
-      // against the current working directory for relative paths.
-      const configPath = process.env.IPP_CONFIG ? resolve(process.env.IPP_CONFIG) : defaultPath
-      if (configPath) {
-        const configJson = JSON.parse(readFileSync(configPath, 'utf8'))
-        if (typeof configJson === 'object') config = configJson
-      }
-    }
-  } catch (e) {
-    console.log(e)
+export function loadConfig ({ env = process.env, overrides, component }: LoadConfigOptions = {}): Config {
+  configureLogging(env, component)
+
+  const legacy = LEGACY_CONFIG_VARS.filter(name => env[name] !== undefined && env[name] !== '')
+  if (legacy.length) {
+    throw new ConfigError(legacy.join(' and ') + ' set, but this build reads no JSON config. ' +
+      'Every option is an environment variable now (e.g. ipp.gallery.singleImage -> IPP_GALLERY_SINGLE_IMAGE). ' +
+      'See CONFIGURATION.md, then remove ' + legacy.join(' and ') + '.')
   }
 
-  currentConfig = config
-  return config
+  const values = new Map<string, unknown>()
+  const from = new Map<string, ConfigSource>()
+
+  for (const option of OPTIONS) {
+    values.set(option.path, option.default)
+    from.set(option.path, 'default')
+    const raw = env[option.env]
+    if (raw === undefined) continue
+    const trimmed = raw.trim()
+    const parsed = option.parse(trimmed)
+    if (parsed.ok) {
+      values.set(option.path, parsed.value)
+      from.set(option.path, 'env')
+    } else if (trimmed !== '') {
+      // An empty value for a non-text option means "unset" (common in compose
+      // files with `FOO=`); anything else that doesn't parse is a mistake.
+      clog.warn(option.env + '=' + JSON.stringify(raw) + ' is invalid (' + parsed.error + '). Using default ' +
+        formatValue(option, option.default) + '.')
+    }
+  }
+
+  if (overrides) {
+    for (const [path, value] of flatten(overrides)) {
+      values.set(path, value)
+      from.set(path, 'override')
+    }
+  }
+
+  warnUnknownEnv(env)
+
+  current = values
+  sources = from
+  return nest(values)
+}
+
+/** Warn about `IPP_*` variables that are neither an option nor a known runtime setting. */
+function warnUnknownEnv (env: NodeJS.ProcessEnv): void {
+  const known = new Set<string>([...OPTIONS.map(o => o.env), ...RUNTIME_ENV.map(r => r.env)])
+  for (const name of Object.keys(env)) {
+    if (name.startsWith('IPP_') && !known.has(name)) {
+      const hint = closestOption(name)
+      clog.warn('Unknown variable ' + name + ' is ignored.' + (hint ? ' Did you mean ' + hint + '?' : ''))
+    }
+  }
+}
+
+/** Nearest option env name by edit distance, if it's plausibly a typo. */
+function closestOption (name: string): string | undefined {
+  let best: string | undefined
+  let bestDistance = Infinity
+  for (const option of OPTIONS) {
+    const d = editDistance(name, option.env)
+    if (d < bestDistance) {
+      bestDistance = d
+      best = option.env
+    }
+  }
+  return bestDistance <= Math.max(2, Math.floor(name.length / 6)) ? best : undefined
+}
+
+function editDistance (a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0]
+    row[0] = i
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = row[j]
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1))
+      prev = tmp
+    }
+  }
+  return row[b.length]
+}
+
+/** `{ ipp: { gallery: { x: 1 } } }` -> `[['ipp.gallery.x', 1]]`. Objects under a known option path are kept whole. */
+function flatten (obj: Config, prefix = ''): Array<[string, unknown]> {
+  const out: Array<[string, unknown]> = []
+  for (const [key, value] of Object.entries(obj)) {
+    const path = prefix ? prefix + '.' + key : key
+    const isLeafOption = OPTIONS.some(o => o.path === path)
+    if (!isLeafOption && value && typeof value === 'object' && !Array.isArray(value)) {
+      out.push(...flatten(value as Config, path))
+    } else {
+      out.push([path, value])
+    }
+  }
+  return out
+}
+
+function nest (values: Map<string, unknown>): Config {
+  const root: Config = {}
+  for (const [path, value] of values) {
+    const keys = path.split('.')
+    let node = root
+    for (const key of keys.slice(0, -1)) {
+      if (!node[key] || typeof node[key] !== 'object') node[key] = {}
+      node = node[key] as Config
+    }
+    node[keys[keys.length - 1]] = value
+  }
+  return root
+}
+
+/** JSON for logs, with secrets masked: header values hidden, URLs cut to their host. */
+function formatValue (option: OptionDef, value: unknown): string {
+  if (option.secret && value && typeof value === 'object') {
+    return JSON.stringify(Object.fromEntries(Object.keys(value).map(k => [k, '***'])))
+  }
+  if (option.secret && typeof value === 'string' && value) {
+    try {
+      return JSON.stringify(new URL(value).origin + '/***')
+    } catch {
+      return '"***"'
+    }
+  }
+  return JSON.stringify(value)
 }
 
 /**
- * Return the most recently loaded config, or an empty object if
- * `loadConfig()` hasn't been called yet. Used by `getConfigOption`.
+ * Log the effective configuration for `app`: options changed from their
+ * default at info (so the normal startup log shows what you set), and every
+ * option at debug. Secret values (notification headers) are masked.
  */
+export function logEffectiveConfig (app: 'ipp' | 'upload'): void {
+  const relevant = OPTIONS.filter(o => o.app === app || o.app === 'both')
+  const changed = relevant.filter(o => sources.get(o.path) !== 'default')
+  if (changed.length) {
+    clog.info(changed.length + ' option' + (changed.length === 1 ? '' : 's') + ' set from environment:')
+    for (const o of changed) clog.info('  ' + o.env + ' = ' + formatValue(o, current.get(o.path)))
+  } else {
+    clog.info('No IPP_* options set; using defaults.')
+  }
+  if (isLevelEnabled('debug')) {
+    clog.debug('Effective configuration:')
+    for (const o of relevant) {
+      clog.debug('  ' + o.env + ' = ' + formatValue(o, current.get(o.path)) + ' (' + sources.get(o.path) + ')')
+    }
+  }
+}
+
+/**
+ * Read a value by dotted path from the loaded config. Used by
+ * `getConfigOption`; `undefined` for a path no option defines.
+ */
+export function readConfigValue (path: string): unknown {
+  return current.get(path)
+}
+
+/** The effective config as a nested object (diagnostics and tests). */
 export function getCurrentConfig (): Config {
-  return currentConfig
+  return nest(current)
 }

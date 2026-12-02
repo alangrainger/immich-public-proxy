@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readUploadFilename, uploadFilename } from '../src/filename'
 import { main, tagUploads, TagOptions } from '../src/tag-uploads'
-import { resetConfig, setConfig } from './helpers'
+import { resetConfig } from './helpers'
 
 describe('readUploadFilename', () => {
   const read = (name: string, separator = ',') => readUploadFilename(name, 'ipp_upload_', separator)
@@ -182,6 +182,8 @@ describe('main', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    delete process.env.IPP_UPLOAD_FILENAME_PREFIX
+    delete process.env.IPP_UPLOAD_FIELD_SEPARATOR
     resetConfig()
     delete process.env.IMMICH_URL
     delete process.env.IMMICH_API_KEY
@@ -194,7 +196,7 @@ describe('main', () => {
   })
 
   it('refuses an empty prefix, which would match the owner\'s own photos', async () => {
-    setConfig({ ipp: { upload: { filenamePrefix: '' } } })
+    process.env.IPP_UPLOAD_FILENAME_PREFIX = ''
     expect(await main([])).toBe(2)
     expect(errors[0]).toMatch(/prefix is empty/)
   })
@@ -207,7 +209,7 @@ describe('main', () => {
   })
 
   it('reads the separator from config, and exits 1 on an Immich error', async () => {
-    setConfig({ ipp: { upload: { fieldSeparator: '^' } } })
+    process.env.IPP_UPLOAD_FIELD_SEPARATOR = '^'
     const immich = fakeImmich([{ originalFileName: 'ipp_upload_ann^Rome, Italy.jpg' }])
     vi.stubGlobal('fetch', immich.fetch)
     expect(await main(['--apply'])).toBe(0)
