@@ -109,6 +109,40 @@ podman exec -e IMMICH_API_KEY=<key> ipp-upload node dist/tag-uploads.js         
 podman exec -e IMMICH_API_KEY=<key> ipp-upload node dist/tag-uploads.js --apply
 ```
 
+## How sharing works
+
+### Multiple Immich users
+
+IPP isn't tied to a user. The share key in the URL is the only credential: for `/share/<key>`, IPP asks Immich about
+that key exactly as an anonymous browser would, and Immich answers with the link's owner and photos. IPP has no login,
+no API key and no list of users, so every user on the server can share through it.
+
+- **Per-link options are each user's own:** password, expiry, "Allow download" (when `IPP_ALLOW_DOWNLOAD=1`),
+  "Show metadata" (off hides metadata even where `IPP_SHOW_METADATA_*` would show it) and "Allow public user to
+  upload".
+- **`IPP_*` settings apply to every user's shares.** They set the ceiling: which metadata fields can show, download
+  quality, gallery layout.
+- **Visitor uploads** go to the user who owns the shared link, in that share's album.
+- **Nothing outside a shared link is reachable.** The most a visitor can see is what that one key covers.
+
+### Two domains: Immich and the share domain
+
+Immich's **Administration → Settings → Server Settings → External Domain** only changes the URL Immich puts in the
+share links it hands out. It doesn't move Immich. With Immich at `immich.example.com` and IPP at
+`photos.example.com`:
+
+1. Set External Domain to `https://photos.example.com`. Every user's Share button now produces
+   `https://photos.example.com/share/<key>`, or `/s/<slug>` for custom URLs, and IPP serves both. Immich stores the
+   key, not the domain, so links created earlier move to the new domain too.
+2. Route `photos.example.com` only to IPP (port 3000). Nothing under it should reach Immich.
+3. Set `PUBLIC_BASE_URL=https://photos.example.com` so link previews in messaging apps use the right address.
+4. If you run the upload service, route `photos.example.com/upload/*` to it.
+5. Keep `immich.example.com` on your LAN or VPN if you can. Immich still answers `/share/<key>` on its own domain, so
+   if it is public, IPP is a second way in rather than the only one.
+
+Check: open a new share link in a private window. The address should be `photos.*`, and with `LOG_LEVEL=debug` IPP
+logs `Serving share abc123… (N items)` and an `[http]` line with your public IP.
+
 ## Configuration
 
 Everything is an environment variable. The full reference, with defaults, accepted values and which container reads
