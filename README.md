@@ -33,8 +33,8 @@ An optional second container, the upload service, lets visitors add photos to a 
   - `nosniff`, `Referrer-Policy: same-origin` and framing protection.
   - Dependencies patched.
 - **Graceful shutdown.** In-flight downloads and uploads get a few seconds to finish when the container stops.
-- **Images:** linux/amd64 only, published to GHCR. No Docker Hub, no arm64.
-- **Lean repo:** upstream's VitePress docs site, Docker Hub/multi-arch pipeline, issue templates and contributor
+- **Images:** linux/amd64 and linux/arm64, published to GHCR. No Docker Hub.
+- **Lean repo:** upstream's VitePress docs site, Docker Hub pipeline, issue templates and contributor
   guide are gone. Configuration is documented in [CONFIGURATION.md](CONFIGURATION.md).
 
 ## Images
