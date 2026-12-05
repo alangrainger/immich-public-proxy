@@ -3,7 +3,7 @@ import { assetFetchUrl, authHeadersForAsset } from '../immich'
 import { Response } from 'express-serve-static-core'
 import { Archiver, ZipArchive } from 'archiver'
 import { resolveDownloadEndpoint, ImageEndpoint } from '../gallery/sizing'
-import { AssetPosition, attachmentDisposition, enrichFromHeaders, getFilename, servedMimeFrom, sharePositions } from '../gallery/filename'
+import { AssetPosition, attachmentDisposition, enrichFromHeaders, getFilename, servedMimeFrom, sharePositions, uniqueEntryName } from '../gallery/filename'
 
 const log = rootLog.child('zip')
 
@@ -83,6 +83,9 @@ export async function downloadAssets (res: Response, share: SharedLink, assets: 
   let piped = false
   // A multi-select download keeps each asset's position in the whole share
   const positions = sharePositions(share)
+  // Entry names already in the zip; two files of the same name would
+  // otherwise overwrite each other when unzipped
+  const entryNames = new Set<string>()
 
   for (const asset of assets) {
     if (controller.signal.aborted) break
@@ -101,7 +104,8 @@ export async function downloadAssets (res: Response, share: SharedLink, assets: 
       startZipResponse(res, share, archive)
       piped = true
     }
-    const entry = await appendEntry(archive, fetched)
+    const name = uniqueEntryName(getFilename(fetched.asset, fetched.endpoint.servedSize, fetched.servedMime, fetched.position), entryNames)
+    const entry = await appendEntry(archive, fetched, name)
     if (entry !== 'done') {
       if (clientGone) break
       controller.abort()
@@ -152,7 +156,7 @@ function startZipResponse (res: Response, share: SharedLink, archive: Archiver) 
  * and archiver attaching its own handler, when an unhandled 'error' would
  * otherwise crash the process.
  */
-function appendEntry (archive: Archiver, fetched: FetchedAsset): Promise<'done' | { error: unknown }> {
+function appendEntry (archive: Archiver, fetched: FetchedAsset, name: string): Promise<'done' | { error: unknown }> {
   return new Promise(resolve => {
     if (!fetched.response.body) {
       resolve({ error: new Error('Upstream response has no body') })
@@ -169,7 +173,7 @@ function appendEntry (archive: Archiver, fetched: FetchedAsset): Promise<'done' 
     archive.once('entry', onEntry)
     archive.once('error', onError)
     body.once('error', onError)
-    archive.append(body, { name: getFilename(fetched.asset, fetched.endpoint.servedSize, fetched.servedMime, fetched.position) })
+    archive.append(body, { name })
   })
 }
 

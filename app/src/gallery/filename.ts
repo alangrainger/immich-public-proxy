@@ -171,6 +171,21 @@ export function downloadFilename (asset: Asset, position?: AssetPosition): strin
   return getFilename(asset, resolveImageEndpoint(ImageSize.original, asset).servedSize, undefined, position)
 }
 
+/**
+ * `name`, or `name (2).ext`, `name (3).ext`, ... when a zip already has an
+ * entry by that name (compared case-insensitively, as Windows and macOS
+ * unzip). Adds the name it returns to `used`.
+ */
+export function uniqueEntryName (name: string, used: Set<string>): string {
+  const dot = name.lastIndexOf('.')
+  const stem = dot > 0 ? name.slice(0, dot) : name
+  const ext = dot > 0 ? name.slice(dot) : ''
+  let candidate = name
+  for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = stem + ' (' + n + ')' + ext
+  used.add(candidate.toLowerCase())
+  return candidate
+}
+
 /** Download Content-Disposition, RFC 5987-encoded so `,` and `;` can't split the header. */
 export function attachmentDisposition (filename: string): string {
   const encoded = encodeURIComponent(filename)

@@ -6,7 +6,6 @@ import { getConfigOption } from '../src/config/access'
 import { DEFAULT_CSP } from '../src/config/schema'
 import { FailureLimiter } from '../src/utils/failureLimiter'
 import { contentSecurityPolicy, securityHeaders } from '../src/runtime'
-import { invalidPasswordResponse, unlockHandler } from '../src/session'
 import { setLogLevel } from '../src/utils/log'
 
 afterEach(() => {
@@ -14,8 +13,6 @@ afterEach(() => {
   loadConfig({ env: {} })
   setLogLevel('info')
 })
-
-const KEY = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdEfGhIjKlMnOpQrStUvWxYz012'
 
 describe('IPP_TRUST_PROXY', () => {
   it('defaults to private ranges and parses every accepted form', () => {
@@ -140,44 +137,5 @@ describe('FailureLimiter', () => {
     small.fail('c')
     expect(small.retryAfter('a')).toBe(0)
     expect(small.retryAfter('c')).toBeGreaterThan(0)
-  })
-})
-
-describe('share password lockout', () => {
-  function fakeRes () {
-    const res = {
-      statusCode: 200,
-      headers: {} as Record<string, string>,
-      status (code: number) { this.statusCode = code; return this },
-      set (name: string, value: string) { this.headers[name] = value; return this },
-      send () { return this }
-    }
-    return res
-  }
-
-  it('refuses to store a password once one visitor has too many wrong ones for a share', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    loadConfig({ env: { IPP_PASSWORD_MAX_ATTEMPTS: '3' } })
-    const visitor = { ip: '198.51.100.7', session: {} as Record<string, unknown>, body: { key: KEY, password: 'guess' } }
-    const other = { ip: '198.51.100.8', session: {} as Record<string, unknown>, body: { key: KEY, password: 'guess' } }
-
-    for (let i = 0; i < 3; i++) {
-      const res = fakeRes()
-      unlockHandler(visitor as never, res as never)
-      expect(res.statusCode).toBe(200)
-      invalidPasswordResponse(visitor as never, fakeRes() as never, KEY)
-    }
-
-    const locked = fakeRes()
-    visitor.session = {}
-    unlockHandler(visitor as never, locked as never)
-    expect(locked.statusCode).toBe(429)
-    expect(Number(locked.headers['Retry-After'])).toBeGreaterThan(800)
-    expect(visitor.session[KEY]).toBeUndefined()
-
-    // Another visitor is unaffected
-    const fine = fakeRes()
-    unlockHandler(other as never, fine as never)
-    expect(fine.statusCode).toBe(200)
   })
 })

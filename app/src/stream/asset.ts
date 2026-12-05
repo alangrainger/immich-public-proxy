@@ -1,4 +1,4 @@
-import { abortOnClose, Asset, log, readableFromWeb, respondToInvalidRequest, SharedLink } from '@ipp/core'
+import { abortOnClose, Asset, log, maskPath, readableFromWeb, respondToInvalidRequest, SharedLink } from '@ipp/core'
 import {
   assetFetchUrl,
   authHeadersForAsset,
@@ -10,6 +10,7 @@ import { ImageSize, IncomingShareRequest } from '../types'
 import { attachmentDisposition, enrichFromHeaders, findPositionInShare, getFilename, servedMimeFrom } from '../gallery/filename'
 import { isVideoAsset, resolveDownloadEndpoint, resolveImageEndpoint } from '../gallery/sizing'
 import { pipeline } from 'stream/promises'
+import { parseRange, upstreamRange } from './range'
 
 /**
  * Stream an asset from Immich back to the client.
@@ -38,18 +39,16 @@ export async function assetBuffer (req: IncomingShareRequest, res: Response, ass
     attachment = requested === ImageSize.original
     servedSize = ImageSize.original
     res.setHeader('accept-ranges', 'bytes')
-    // Only chunk when the client sent a Range header. A browser <video>
-    // element does, so playback still streams in 2.5 MB chunks. Clients
-    // that don't (wget, right-click "Save As", link unfurlers) get the
-    // full file with 200 OK; otherwise they'd save a truncated 2.5 MB
-    // partial response as the whole video.
-    if (req.range) {
-      const range = req.range.replace(/bytes=/, '').split('-')
-      const start = parseInt(range[0], 10) || 0
-      const end = parseInt(range[1], 10) || start + 2499999
-      fetchHeaders.range = `bytes=${start}-${end}`
+    // Only chunk when the client sent a usable Range header. A browser
+    // <video> element does, so playback still streams in 2.5 MB chunks.
+    // Clients that don't (wget, right-click "Save As", link unfurlers) get
+    // the full file with 200 OK; otherwise they'd save a truncated 2.5 MB
+    // partial response as the whole video. The status (206 / 200 / 416)
+    // follows Immich's answer below, never assumed up front.
+    const range = parseRange(req.range)
+    if (range) {
+      fetchHeaders.range = upstreamRange(range)
       headerList.push('cache-control', 'content-range')
-      res.status(206) // Partial Content
     }
   } else {
     // Album "grid" items arrive without originalMimeType. The fullsize tier
@@ -78,15 +77,29 @@ export async function assetBuffer (req: IncomingShareRequest, res: Response, ass
     throw e
   }
 
+  // A range past the end of the file: pass Immich's 416 and its
+  // `Content-Range: bytes */<size>` on, so the player can recover
+  if (data.status === 416 && fetchHeaders.range) {
+    await data.body?.cancel()
+    const contentRange = data.headers.get('content-range')
+    if (contentRange) res.setHeader('Content-Range', contentRange)
+    res.status(416).end()
+    return
+  }
+
   if (data.status < 200 || data.status >= 300) {
     let immichMessage = ''
     try {
       const json = await data.json()
       if (json.message) immichMessage = '\nResponse from Immich: ' + json.message
     } catch (e) { }
-    respondToInvalidRequest(res, 404, 'Failed response from Immich for asset ' + asset.id + ' on this URL:\n' + url + immichMessage)
+    // The URL's query string carries the share key; log the path only
+    respondToInvalidRequest(res, 404, 'Failed response from Immich for asset ' + asset.id + ' (' + data.status + ') at ' +
+      maskPath(new URL(url).pathname) + immichMessage)
     return
   }
+  // Partial content only when Immich actually sent a part
+  if (data.status === 206 && data.headers.get('content-range')) res.status(206)
 
   // An original can be any format Immich accepts, so never let a browser sniff it
   res.setHeader('X-Content-Type-Options', 'nosniff')

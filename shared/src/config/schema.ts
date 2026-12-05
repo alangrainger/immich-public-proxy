@@ -205,7 +205,7 @@ const metadataFlag = (group: 'description' | 'exif' | 'location', flag: string, 
 
 export const OPTIONS: readonly OptionDef[] = [
   // --- General (IPP) ---
-  num('ipp.allowDownload', 0, 'Show download buttons: 0 = never, 1 = follow each share\'s Immich "Allow download" setting, 2 = always.', { oneOf: [0, 1, 2] }),
+  num('ipp.allowDownload', 0, 'Allow downloads (buttons, zips and direct /original URLs): 0 = never, 1 = follow each share\'s Immich "Allow download" setting, 2 = always.', { oneOf: [0, 1, 2] }),
   str('ipp.maxDownloadQuality', 'original', 'Highest quality served for downloads (download button and zip).', ['preview', 'fullsize', 'original']),
   num('ipp.downloadedFilename', 2, 'Downloaded file names: 0 = original filename, 1 = Immich asset ID, 2 = anonymous share prefix + position.', { oneOf: [0, 1, 2] }),
   str('ipp.maxZoomQuality', 'preview', 'Highest quality the lightbox loads when zooming past fit-to-screen.', ['preview', 'fullsize']),
@@ -218,7 +218,7 @@ export const OPTIONS: readonly OptionDef[] = [
     app: 'both',
     description: 'Response for invalid requests: false = 404, a status code, drop = close the connection, or a URL to redirect to.'
   }),
-  json('ipp.responseHeaders', { 'Cache-Control': 'public, max-age=2592000', 'Access-Control-Allow-Origin': '*' },
+  json('ipp.responseHeaders', { 'Cache-Control': 'public, max-age=86400' },
     'Headers sent with photos, videos and static files.', 'both'),
 
   // --- Security & runtime ---
@@ -231,8 +231,12 @@ export const OPTIONS: readonly OptionDef[] = [
     app: 'both',
     description: 'Content-Security-Policy header for every response. false disables it; any other value replaces the default.'
   }),
-  num('ipp.passwordMaxAttempts', 10, 'Wrong share passwords allowed per visitor IP per share before unlocking is refused (HTTP 429). 0 = no limit.', { integer: true, min: 0 }, 'both'),
-  num('ipp.passwordLockoutMinutes', 15, 'Window for IPP_PASSWORD_MAX_ATTEMPTS, in minutes; the count resets when it ends.', { min: 1 }, 'both'),
+  num('ipp.passwordMaxAttempts', 10, 'Wrong share passwords allowed per visitor IP (IPv6: per /64) per share before unlocking is refused (HTTP 429). 0 = no limit.', { integer: true, min: 0 }, 'both'),
+  num('ipp.passwordMaxAttemptsPerShare', 50, 'Wrong passwords allowed per share from all visitors together before unlocking that share is refused for everyone. 0 = no limit.', { integer: true, min: 0 }, 'both'),
+  num('ipp.passwordLockoutMinutes', 15, 'Window for both password limits, in minutes; the count resets when it ends.', { min: 1 }, 'both'),
+  num('ipp.maxConcurrentDownloads', 2, 'Zip downloads one visitor (IP, IPv6 /64) may run at once; more get HTTP 429. 0 = no limit.', { integer: true, min: 0 }),
+  num('ipp.invalidShareLimit', 30, 'Unknown share links one visitor (IP, IPv6 /64) may try per minute before IPP stops asking Immich and answers HTTP 429. 0 = no limit.', { integer: true, min: 0 }, 'both'),
+  str('ipp.cookieSecure', 'auto', 'Mark the session cookie Secure: auto = whenever the request arrived over HTTPS (X-Forwarded-Proto from a trusted proxy counts), false = never.', ['auto', 'false'], 'both'),
   num('ipp.shutdownTimeout', 8, 'Seconds to let in-flight downloads/uploads finish on stop. Keep below Podman/Docker\'s stop timeout (10 s by default).', { min: 0 }, 'both'),
 
   // --- Metadata ---

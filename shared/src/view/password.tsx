@@ -3,9 +3,11 @@ interface PasswordProps {
   notifyInvalidPassword: boolean
   /** Path prefix the app is mounted under, without a trailing slash. Empty at the root. */
   basePath?: string
+  /** The URL form the share was opened by: `share` (a key) or `s` (a slug). */
+  shareType?: 'share' | 's'
 }
 
-export function Password ({ shareKey, notifyInvalidPassword, basePath = '' }: PasswordProps) {
+export function Password ({ shareKey, notifyInvalidPassword, basePath = '', shareType = 'share' }: PasswordProps) {
   return (
     <html lang="en">
       <head>
@@ -29,9 +31,9 @@ export function Password ({ shareKey, notifyInvalidPassword, basePath = '' }: Pa
                   required
                   autoFocus
                 />
-                {notifyInvalidPassword && <small>Invalid password</small>}
-                <small id="unlock-message" hidden></small>
+                <small id="unlock-message" hidden={!notifyInvalidPassword}>{notifyInvalidPassword ? 'Invalid password' : ''}</small>
                 <input type="hidden" name="key" value={shareKey}/>
+                <input type="hidden" name="type" value={shareType}/>
                 <button type="submit">
                   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"

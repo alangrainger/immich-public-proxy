@@ -5,11 +5,11 @@ import dayjs from 'dayjs'
 const log = rootLog.child('share')
 
 /**
- * Decide whether the given shared link's download UI is shown (the "download
- * all" zip, multi-select download, and the per-asset lightbox button). The
- * `ipp.allowDownload` config controls the policy: disabled, follow the
- * per-share Immich setting, or always allowed. This is purely a UI gate - it
- * does not affect image quality (see `gallery/sizing.ts`).
+ * Decide whether the given shared link allows downloads: the "download all"
+ * zip, multi-select download, the per-asset lightbox button, and any direct
+ * request for the `original` (download) tier. The `ipp.allowDownload` config
+ * controls the policy: disabled, follow the per-share Immich setting, or
+ * always allowed. It does not affect display quality (see `gallery/sizing.ts`).
  */
 export function canDownload (share: SharedLink): boolean {
   const policy = getConfigOption('ipp.allowDownload', DownloadAll.disabled)

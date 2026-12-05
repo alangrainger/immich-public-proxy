@@ -17,8 +17,12 @@ const log = rootLog.child('immich')
   for security: a request without the correct password produces a different
   cache key (often empty) and falls through to a fresh login that Immich will
   reject - IPP never serves cached tokens to unauthenticated visitors.
+
+  The TTL bounds how long a password keeps opening photos after the owner
+  changes it: every asset request needs a token, so once this entry expires
+  the old password's next login is refused.
 */
-const tokenCache = new TtlLruCache<Promise<string | null>>({ ttlMs: 120_000, max: 100 })
+const tokenCache = new TtlLruCache<Promise<string | null>>({ ttlMs: 60_000, max: 100 })
 
 /** Whether this is a slug link and the operator has turned slug links off. */
 export function slugLinksDisabled (keyType: KeyType): boolean {

@@ -1,5 +1,8 @@
 name: Build and publish Docker images
 
+# Actions are pinned to commit SHAs (version in the trailing comment);
+# Dependabot's github-actions updates bump both together.
+
 # linux/amd64 + linux/arm64, GHCR only. Never runs on a plain push: only when a v* tag is
 # pushed (a release) or when started by hand from the Actions tab.
 on:
@@ -33,7 +36,7 @@ jobs:
     name: Build ${{ matrix.name }} image
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # PACKAGE_VERSION: from package.json, used for the version image tag.
       # APP_VERSION: what the app reports and uses to cache-bust static files,
@@ -54,7 +57,7 @@ jobs:
           echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -63,14 +66,14 @@ jobs:
       # Emulates arm64 on the x86 runner for the runner stage's RUN step
       # (apk add). The builder stage runs natively via $BUILDPLATFORM.
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Extract image metadata
         id: metadata
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ${{ matrix.image }}
           tags: |
@@ -83,7 +86,7 @@ jobs:
             type=sha,format=short
 
       - name: Build and push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: ${{ matrix.dockerfile }}

@@ -18,6 +18,10 @@ import {
   isKey,
   KeyType,
   listen,
+  maskPath,
+  recordShareMiss,
+  refuseShareLookup,
+  shareLookupWait,
   Password,
   renderPage,
   respondToInvalidRequest,
@@ -116,15 +120,20 @@ router.get(['/healthcheck', '/share/healthcheck'], asyncHandler(healthcheck))
 
 type ShareResolution =
   | { ok: true, link: SharedLink, keyType: KeyType }
-  | { ok: false, reason: string, passwordRequired?: boolean }
+  | { ok: false, reason: string, passwordRequired?: boolean, retryAfter?: number }
 
 /** Validate the share in the URL against Immich, with the password from the session cookie. */
 async function resolveShare (req: RouteRequest): Promise<ShareResolution> {
   const keyType = getKeyTypeFromShare(req.params.shareType)
   if (slugLinksDisabled(keyType)) return { ok: false, reason: 'Slug links are disabled (IPP_ALLOW_SLUG_LINKS=false)' }
-  if (!isKey(req.params.key)) return { ok: false, reason: 'Invalid key for ' + req.path }
+  if (!isKey(req.params.key)) return { ok: false, reason: 'Invalid key for ' + maskPath(req.path) }
+  const wait = shareLookupWait(req)
+  if (wait > 0) return { ok: false, reason: 'Too many unknown share links', retryAfter: wait }
   const share = await getShare(req.params.key, keyType, req.password)
-  if (!share.valid) return { ok: false, reason: 'Invalid share link' }
+  if (!share.valid) {
+    recordShareMiss(req)
+    return { ok: false, reason: 'Invalid share link' }
+  }
   if (share.passwordRequired || !share.link) return { ok: false, reason: 'Password required', passwordRequired: true }
   return { ok: true, link: share.link, keyType }
 }
@@ -134,7 +143,8 @@ function forUpload (handler: (req: RouteRequest, res: Response, link: SharedLink
   return [shareTypeParam, decodeCookie, asyncHandler(async (req, res) => {
     const resolved = await resolveShare(req)
     if (!resolved.ok) {
-      respondToInvalidRequest(res, 404, resolved.reason)
+      if (resolved.retryAfter) refuseShareLookup(res, resolved.retryAfter)
+      else respondToInvalidRequest(res, 404, resolved.reason)
       return
     }
     await handler(req, res, resolved.link, resolved.keyType)
@@ -147,9 +157,13 @@ function forUpload (handler: (req: RouteRequest, res: Response, link: SharedLink
 router.get('/:shareType/:key', shareTypeParam, decodeCookie, asyncHandler(async (req, res) => {
   const key = req.params.key
   const resolved = await resolveShare(req)
+  if (!resolved.ok && resolved.retryAfter) {
+    refuseShareLookup(res, resolved.retryAfter)
+    return
+  }
   if (!resolved.ok && resolved.passwordRequired) {
     if (req.password) invalidPasswordResponse(req, res, key)
-    res.send(renderPage(h(Password, { shareKey: key, notifyInvalidPassword: !!req.password, basePath: req.baseUrl })))
+    res.send(renderPage(h(Password, { shareKey: key, notifyInvalidPassword: !!req.password, basePath: req.baseUrl, shareType: req.params.shareType === 's' ? 's' : 'share' })))
     return
   }
   if (!resolved.ok || !uploadAllowed(resolved.link, resolved.keyType)) {
@@ -174,7 +188,7 @@ router.get('/:shareType/:key', shareTypeParam, decodeCookie, asyncHandler(async 
 /*
   [ROUTE] Password unlock from the password page
 */
-router.post('/share/unlock', bodyDeadline(10_000), express.json({ limit: '10kb' }), unlockHandler)
+router.post('/share/unlock', bodyDeadline(10_000), express.json({ limit: '10kb' }), asyncHandler(unlockHandler))
 
 /*
   [ROUTE] One file from a visitor, streamed to Immich
@@ -204,7 +218,7 @@ app.use('/', router)
 */
 app.all('/{*path}', (req, res) => {
   addNoStoreHeaders(res)
-  respondToInvalidRequest(res, 404, 'Invalid route ' + req.path)
+  respondToInvalidRequest(res, 404, 'Invalid route ' + maskPath(req.path))
 })
 
 app.use(errorHandler)

@@ -46,7 +46,7 @@ describe('loadConfig from env', () => {
     expect(getConfigOption('ipp.downloadedFilename')).toBe(2)
     expect(getConfigOption('ipp.gallery.singleVideo')).toBe(true)
     expect(getConfigOption('ipp.showMetadata.location.webLink')).toBe(true)
-    expect(getConfigOption('ipp.responseHeaders')).toEqual({ 'Cache-Control': 'public, max-age=2592000', 'Access-Control-Allow-Origin': '*' })
+    expect(getConfigOption('ipp.responseHeaders')).toEqual({ 'Cache-Control': 'public, max-age=86400' })
   })
 
   it('parses booleans in the usual spellings', () => {

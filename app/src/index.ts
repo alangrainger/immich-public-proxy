@@ -2,6 +2,7 @@
 
 import 'dotenv/config'
 import express from 'express'
+import type { Response } from 'express-serve-static-core'
 import {
   addNoStoreHeaders,
   addResponseHeaders,
@@ -20,6 +21,10 @@ import {
   isKey,
   KeyType,
   listen,
+  maskPath,
+  recordShareMiss,
+  refuseShareLookup,
+  shareLookupWait,
   accessLog,
   paramIn,
   renderPage,
@@ -37,6 +42,7 @@ import { fetchAssetDetail, getShareByKey, handleShareRequest } from './immich'
 import { buildAssetMetadata } from './gallery/metadata'
 import { assetBuffer } from './stream/asset'
 import { downloadAssets } from './stream/download'
+import { withDownloadSlot } from './stream/downloadSlots'
 import { ImageSize } from './types'
 import { canDownload, findMotionPhotoStill, uploadHealthcheck } from './share'
 import { respondToInvalidRequest as ippInvalidRequestHandler } from './invalidRequestHandler'
@@ -60,8 +66,6 @@ const app = express()
 app.use(securityHeaders(app))
 app.use(accessLog())
 app.use(sessionMiddleware({ name: 'session' }))
-// For parsing the password unlock form and POSTed JSON payloads
-app.use(express.json())
 // For parsing the selective-download form POST (form-encoded body)
 app.use(express.urlencoded({ extended: false, limit: '1mb' }))
 
@@ -88,37 +92,56 @@ app.disable('x-powered-by')
   and download routes return 401), while the validation order and the
   `valid`/`link`/`passwordRequired` checks live in one place.
 */
+type Unresolved = { ok: false, status: number, reason: string, passwordRequired?: boolean, retryAfter?: number }
+
 type ShareResolution =
   | { ok: true, link: SharedLink }
-  | { ok: false, status: number, reason: string, passwordRequired?: boolean }
+  | Unresolved
 
 type SharedAssetResolution =
   | { ok: true, link: SharedLink, asset: Asset }
-  | { ok: false, status: number, reason: string, passwordRequired?: boolean }
+  | Unresolved
+
+/** Answer a request whose share didn't resolve: 429 for a visitor over the unknown-share limit, else the 404 policy. */
+function respondUnresolved (res: Response, resolved: Unresolved): void {
+  if (resolved.retryAfter) refuseShareLookup(res, resolved.retryAfter)
+  else respondToInvalidRequest(res, resolved.status, resolved.reason)
+}
 
 async function resolveShare (req: RouteRequest, keyType: KeyType): Promise<ShareResolution> {
   if (slugLinksDisabled(keyType)) {
     return { ok: false, status: 404, reason: 'Slug links are disabled (IPP_ALLOW_SLUG_LINKS=false)' }
   }
   if (!isKey(req.params.key)) {
-    return { ok: false, status: 404, reason: 'Invalid key for ' + req.path }
+    return { ok: false, status: 404, reason: 'Invalid key for ' + maskPath(req.path) }
+  }
+  const wait = shareLookupWait(req)
+  if (wait > 0) {
+    return { ok: false, status: 429, reason: 'Too many unknown share links', retryAfter: wait }
   }
   // The password is provided from the encrypted session cookie (if set) by
   // decodeCookie. Validating the share here prevents direct URL access from
   // bypassing password protection.
   const share = await getShareByKey(req.params.key, req.password, keyType)
-  if (!share?.valid || !share.link) {
+  if (!share?.valid) {
+    recordShareMiss(req)
     return { ok: false, status: 404, reason: 'Invalid share link' }
   }
+  // Before the link check: a password-required answer carries no link.
+  // Safe to tell apart from a wrong id: a cookie only ever holds a password
+  // Immich accepted at unlock time (see unlockHandler).
   if (share.passwordRequired) {
     return { ok: false, status: 401, reason: 'Password required', passwordRequired: true }
+  }
+  if (!share.link) {
+    return { ok: false, status: 404, reason: 'Invalid share link' }
   }
   return { ok: true, link: share.link }
 }
 
 async function resolveSharedAsset (req: RouteRequest, keyType: KeyType, allowMotion = false): Promise<SharedAssetResolution> {
   if (!isId(req.params.id)) {
-    return { ok: false, status: 404, reason: 'Invalid ID for ' + req.path }
+    return { ok: false, status: 404, reason: 'Invalid ID for ' + maskPath(req.path) }
   }
   const resolved = await resolveShare(req, keyType)
   if (!resolved.ok) return resolved
@@ -188,7 +211,7 @@ app.get('/:shareType/:key{/:mode}', shareTypeParam, downloadModeParam, decodeCoo
 /*
   [ROUTE] Password unlock from the password page
 */
-app.post('/share/unlock', unlockHandler)
+app.post('/share/unlock', express.json({ limit: '10kb' }), asyncHandler(unlockHandler))
 
 /*
   [ROUTE] Selective download - POST a list of asset IDs, get a zip of just those.
@@ -212,7 +235,7 @@ app.post('/:shareType/:key/download', shareTypeParam, decodeCookie, asyncHandler
 
   const resolved = await resolveShare(req, keyType)
   if (!resolved.ok) {
-    respondToInvalidRequest(res, resolved.status, resolved.reason)
+    respondUnresolved(res, resolved)
     return
   }
   if (!canDownload(resolved.link)) {
@@ -227,7 +250,7 @@ app.post('/:shareType/:key/download', shareTypeParam, decodeCookie, asyncHandler
     return
   }
 
-  await downloadAssets(res, resolved.link, validAssets)
+  await withDownloadSlot(req, res, () => downloadAssets(res, resolved.link, validAssets))
 }))
 
 /*
@@ -246,7 +269,7 @@ app.get('/share/:type/:key/:id{/:size}', paramIn('type', ['photo', 'video']), de
   addResponseHeaders(res)
 
   if (req.params.size && !Object.values(ImageSize).includes(req.params.size as ImageSize)) {
-    respondToInvalidRequest(res, 404, 'Invalid size parameter ' + req.path)
+    respondToInvalidRequest(res, 404, 'Invalid size parameter ' + maskPath(req.path))
     return
   }
 
@@ -259,7 +282,15 @@ app.get('/share/:type/:key/:id{/:size}', paramIn('type', ['photo', 'video']), de
       res.redirect('/share/' + req.params.key)
       return
     }
-    respondToInvalidRequest(res, resolved.status, resolved.reason)
+    respondUnresolved(res, resolved)
+    return
+  }
+  // `original` is the download tier (gallery/sizing.ts): refuse it when this
+  // share's downloads are off, so IPP_ALLOW_DOWNLOAD is enforced, not just a
+  // hidden button. Display never asks for it: GIFs and videos reach their
+  // original bytes through the preview tier and /video/playback.
+  if (req.params.size === ImageSize.original && !canDownload(resolved.link)) {
+    respondToInvalidRequest(res, 404, 'Downloads disabled for this share')
     return
   }
   if (resolved.link.password) addNoStoreHeaders(res)
@@ -290,7 +321,7 @@ app.get('/:shareType/meta/:key/:id', shareTypeParam, decodeCookie, asyncHandler(
 
   const resolved = await resolveSharedAsset(req, getKeyTypeFromShare(req.params.shareType))
   if (!resolved.ok) {
-    respondToInvalidRequest(res, resolved.status, resolved.reason)
+    respondUnresolved(res, resolved)
     return
   }
 
@@ -322,7 +353,7 @@ if (getConfigOption('ipp.showHomePage', true)) {
   unknown path gets the same policy instead of Express's own HTML error page.
 */
 app.all('/{*path}', (req, res) => {
-  respondToInvalidRequest(res, 404, 'Invalid route ' + req.path)
+  respondToInvalidRequest(res, 404, 'Invalid route ' + maskPath(req.path))
 })
 
 app.use(errorHandler)

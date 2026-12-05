@@ -23,7 +23,7 @@ services:
       # IPP_GALLERY_GROUP_BY_DATE: month
       # IPP_SHOW_METADATA_EXIF_DATE_TIME_ORIGINAL: true
     healthcheck:
-      test: curl -sf -m 4 http://localhost:3000/share/healthcheck -o /dev/null || exit 1
+      test: ["CMD", "node", "dist/healthcheck.js"]
       start_period: 10s
       timeout: 5s
 
@@ -47,6 +47,6 @@ services:
   #     LOG_LEVEL: info
   #     # IPP_UPLOAD_MAX_FILE_SIZE: 2000
   #   healthcheck:
-  #     test: curl -sf -m 4 http://localhost:3000/healthcheck -o /dev/null || exit 1
+  #     test: ["CMD", "node", "dist/healthcheck.js"]
   #     start_period: 10s
   #     timeout: 5s

@@ -24,7 +24,7 @@ The **App** column says which container reads the variable: IPP, the upload serv
 
 | Variable | Default | Accepts | App | Description |
 |---|---|---|---|---|
-| `IPP_ALLOW_DOWNLOAD` | `0` | 0 \| 1 \| 2 | IPP | Show download buttons: 0 = never, 1 = follow each share's Immich "Allow download" setting, 2 = always. |
+| `IPP_ALLOW_DOWNLOAD` | `0` | 0 \| 1 \| 2 | IPP | Allow downloads (buttons, zips and direct /original URLs): 0 = never, 1 = follow each share's Immich "Allow download" setting, 2 = always. |
 | `IPP_MAX_DOWNLOAD_QUALITY` | `original` | preview \| fullsize \| original | IPP | Highest quality served for downloads (download button and zip). |
 | `IPP_DOWNLOADED_FILENAME` | `2` | 0 \| 1 \| 2 | IPP | Downloaded file names: 0 = original filename, 1 = Immich asset ID, 2 = anonymous share prefix + position. |
 | `IPP_MAX_ZOOM_QUALITY` | `preview` | preview \| fullsize | IPP | Highest quality the lightbox loads when zooming past fit-to-screen. |
@@ -34,7 +34,11 @@ The **App** column says which container reads the variable: IPP, the upload serv
 | `IPP_UPLOAD_URL` | `/upload` | text | IPP | Where the upload service is served: a path on this host or an absolute http(s) URL. Empty hides the "Add photos" button. |
 | `IPP_SHARE_CACHE_TIME` | `120` | number &gt;= 1 | IPP | Seconds a share's photo list is cached in memory before asking Immich again. |
 | `IPP_CUSTOM_INVALID_RESPONSE` | `false` | false \| &lt;status code&gt; \| drop \| &lt;http(s) URL&gt; | Both | Response for invalid requests: false = 404, a status code, drop = close the connection, or a URL to redirect to. |
-| `IPP_RESPONSE_HEADERS` | `{"Cache-Control":"public, max-age=2592000","Access-Control-Allow-Origin":"*"}` | JSON object | Both | Headers sent with photos, videos and static files. |
+| `IPP_RESPONSE_HEADERS` | `{"Cache-Control":"public, max-age=86400"}` | JSON object | Both | Headers sent with photos, videos and static files. |
+| `IPP_PASSWORD_MAX_ATTEMPTS_PER_SHARE` | `50` | whole number &gt;= 0 | Both | Wrong passwords allowed per share from all visitors together before unlocking that share is refused for everyone. 0 = no limit. |
+| `IPP_MAX_CONCURRENT_DOWNLOADS` | `2` | whole number &gt;= 0 | IPP | Zip downloads one visitor (IP, IPv6 /64) may run at once; more get HTTP 429. 0 = no limit. |
+| `IPP_INVALID_SHARE_LIMIT` | `30` | whole number &gt;= 0 | Both | Unknown share links one visitor (IP, IPv6 /64) may try per minute before IPP stops asking Immich and answers HTTP 429. 0 = no limit. |
+| `IPP_COOKIE_SECURE` | `auto` | auto \| false | Both | Mark the session cookie Secure: auto = whenever the request arrived over HTTPS (X-Forwarded-Proto from a trusted proxy counts), false = never. |
 
 ## Security & runtime
 
@@ -42,8 +46,8 @@ The **App** column says which container reads the variable: IPP, the upload serv
 |---|---|---|---|---|
 | `IPP_TRUST_PROXY` | `loopback, linklocal, uniquelocal` | false \| true \| &lt;hops&gt; \| loopback, linklocal, uniquelocal, &lt;IP/CIDR&gt;... | Both | Which proxies may set X-Forwarded-For (Express trust proxy). The default trusts private addresses, e.g. cloudflared or Caddy on your LAN/VPN, so logs and rate limits see the real visitor IP. |
 | `IPP_CONTENT_SECURITY_POLICY` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'` | policy string \| false | Both | Content-Security-Policy header for every response. false disables it; any other value replaces the default. |
-| `IPP_PASSWORD_MAX_ATTEMPTS` | `10` | whole number &gt;= 0 | Both | Wrong share passwords allowed per visitor IP per share before unlocking is refused (HTTP 429). 0 = no limit. |
-| `IPP_PASSWORD_LOCKOUT_MINUTES` | `15` | number &gt;= 1 | Both | Window for IPP_PASSWORD_MAX_ATTEMPTS, in minutes; the count resets when it ends. |
+| `IPP_PASSWORD_MAX_ATTEMPTS` | `10` | whole number &gt;= 0 | Both | Wrong share passwords allowed per visitor IP (IPv6: per /64) per share before unlocking is refused (HTTP 429). 0 = no limit. |
+| `IPP_PASSWORD_LOCKOUT_MINUTES` | `15` | number &gt;= 1 | Both | Window for both password limits, in minutes; the count resets when it ends. |
 | `IPP_SHUTDOWN_TIMEOUT` | `8` | number &gt;= 0 | Both | Seconds to let in-flight downloads/uploads finish on stop. Keep below Podman/Docker's stop timeout (10 s by default). |
 
 ## Metadata shown to visitors

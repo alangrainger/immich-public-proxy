@@ -35,8 +35,10 @@ RUN rm -rf node_modules \
 
 FROM node:lts-alpine AS runner
 
-# tzdata so TZ=America/New_York etc. gives local log timestamps
-RUN apk --no-cache add curl tini tzdata
+# tzdata so TZ=America/New_York etc. gives local log timestamps. No curl:
+# the healthcheck is `node dist/healthcheck.js`, so the image ships no
+# general-purpose HTTP client.
+RUN apk --no-cache add tini tzdata
 
 # At /app, as IPP. All configuration is environment variables (CONFIGURATION.md).
 WORKDIR /app
@@ -56,5 +58,7 @@ ENV NODE_ENV=production
 
 # tini as PID 1 reaps orphaned healthcheck processes, which node does not (GitHub #66).
 # -s keeps reaping, without a warning, when PID 1 is already an init (compose `init: true`).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["node", "dist/healthcheck.js"]
+
 ENTRYPOINT ["/sbin/tini", "-s", "--"]
 CMD ["node", "dist/index.js" ]
