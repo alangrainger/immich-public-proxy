@@ -165,3 +165,17 @@ describe('getFilename position names (downloadedFilename: 2)', () => {
     expect(getFilename(share.assets[0], ImageSize.original, undefined, position)).toBe('asset-1.heic')
   })
 })
+
+describe('uniqueEntryName', () => {
+  it('numbers repeats before the extension, ignoring case', async () => {
+    const { uniqueEntryName } = await import('../src/gallery/filename')
+    const used = new Set<string>()
+    expect(uniqueEntryName('IMG_0001.jpg', used)).toBe('IMG_0001.jpg')
+    expect(uniqueEntryName('img_0001.JPG', used)).toBe('img_0001 (2).JPG')
+    expect(uniqueEntryName('IMG_0001.jpg', used)).toBe('IMG_0001 (3).jpg')
+    expect(uniqueEntryName('noext', used)).toBe('noext')
+    expect(uniqueEntryName('noext', used)).toBe('noext (2)')
+    expect(uniqueEntryName('.hidden', used)).toBe('.hidden')
+    expect(uniqueEntryName('.hidden', used)).toBe('.hidden (2)')
+  })
+})

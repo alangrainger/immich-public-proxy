@@ -20,8 +20,11 @@ import {
   maskKey,
   Password,
   renderPage,
+  recordShareMiss,
+  refuseShareLookup,
   request,
   respondToInvalidRequest,
+  shareLookupWait,
   TtlLruCache
 } from '@ipp/core'
 import { ImageSize, IncomingShareRequest, TimelineBucket, TimelineBucketAssets } from './types'
@@ -29,6 +32,7 @@ import { canDownload, servableAssets } from './share'
 import { displayOrder } from './gallery/order'
 import { assetBuffer } from './stream/asset'
 import { downloadAll } from './stream/download'
+import { withDownloadSlot } from './stream/downloadSlots'
 
 import { gallery } from './gallery/builder'
 import { Response } from 'express-serve-static-core'
@@ -86,13 +90,20 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
 
   // Check that the key is a valid format
   if (!isKey(req.key)) {
-    respondToInvalidRequest(res, 404, 'Wrong key format ' + req.key)
+    respondToInvalidRequest(res, 404, 'Wrong key format ' + maskKey(req.key))
+    return
+  }
+
+  const wait = shareLookupWait(req.req)
+  if (wait > 0) {
+    refuseShareLookup(res, wait)
     return
   }
 
   // Get information about the shared link via Immich API
   const sharedLinkRes = await getShareByKey(req.key, req.password, req.keyType || KeyType.key)
   if (!sharedLinkRes.valid) {
+    recordShareMiss(req.req)
     // This isn't a valid request - check the console for more information
     respondToInvalidRequest(res, 404, 'Invalid request')
     return
@@ -112,13 +123,14 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
     const shareKey = req.key.replace(/[^\w-]/g, '')
     res.send(renderPage(h(Password, {
       shareKey,
-      notifyInvalidPassword: !!req.password
+      notifyInvalidPassword: !!req.password,
+      shareType: req.keyType === KeyType.slug ? 's' : 'share'
     })))
     return
   }
 
   if (!sharedLinkRes.link) {
-    respondToInvalidRequest(res, 404, 'Unknown error with key ' + req.key)
+    respondToInvalidRequest(res, 404, 'Unknown error with key ' + maskKey(req.key))
     return
   }
   const link = sharedLinkRes.link
@@ -130,7 +142,7 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
 
   if (req.mode === 'download' && canDownload(link)) {
     // Download all assets as a zip file
-    await downloadAll(res, link)
+    await withDownloadSlot(req.req, res, () => downloadAll(res, link))
   } else if (link.assets.length === 1) {
     // This is an individual item (not a gallery)
     log.info('Serving share ' + maskKey(req.key) + ' (1 item)')
@@ -168,8 +180,10 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
 export function getShareByKey (key: string, password?: string, keyType: KeyType = KeyType.key): Promise<SharedLinkResult> {
   const cacheKey = `${keyType}:${key}:${password ?? ''}`
   // A `{ valid: false }` result is a truthy object, so the default eviction
-  // rule wouldn't drop it - key off `.valid` explicitly.
-  return cachedPromise(shareCache, cacheKey, () => fetchShareByKey(key, password, keyType), (result) => !!result?.valid)
+  // rule wouldn't drop it - key off `.valid` explicitly. A password-required
+  // result isn't kept either: it is keyed by a password Immich refused, so
+  // keeping it only fills the cache with wrong guesses.
+  return cachedPromise(shareCache, cacheKey, () => fetchShareByKey(key, password, keyType), (result) => !!result?.valid && !result.passwordRequired)
 }
 
 /**

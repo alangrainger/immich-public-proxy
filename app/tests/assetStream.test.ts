@@ -260,3 +260,63 @@ describe('assetBuffer streaming', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff')
   })
 })
+
+describe('video range status', () => {
+  const video: Asset = { ...asset, id: 'v1', type: AssetType.video, originalMimeType: 'video/mp4' }
+
+  /** A FakeRes that records the status and whether the body ended. */
+  class StatusRes extends FakeRes {
+    statusCode = 200
+    ended = false
+    status (code: number) { this.statusCode = code; return this }
+    end (...args: unknown[]) { this.ended = true; return super.end(...(args as [])) }
+  }
+
+  async function play (range: string, upstream: globalThis.Response) {
+    const fetchStub = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      seen = (init?.headers as Record<string, string>)?.range
+      return upstream
+    })
+    let seen: string | undefined
+    vi.stubGlobal('fetch', fetchStub)
+    const res = new StatusRes()
+    const request = { req: { method: 'GET' } as Request, key: 'testkey', range }
+    await assetBuffer(request, asResponse(res), video, undefined, shareOf(video), true)
+    return { res, seen }
+  }
+
+  it('sends 206 only when Immich sent a part, and passes a suffix range on', async () => {
+    const part = await play('bytes=-500', new globalThis.Response(new Uint8Array(500), {
+      status: 206,
+      headers: { 'content-type': 'video/mp4', 'content-range': 'bytes 9500-9999/10000' }
+    }))
+    expect(part.seen).toBe('bytes=-500')
+    expect(part.res.statusCode).toBe(206)
+    expect(part.res.headers['content-range']).toBe('bytes 9500-9999/10000')
+
+    const whole = await play('bytes=0-', new globalThis.Response(new Uint8Array(10), {
+      status: 200,
+      headers: { 'content-type': 'video/mp4' }
+    }))
+    expect(whole.res.statusCode).toBe(200)
+  })
+
+  it('passes a 416 on instead of the 404 policy', async () => {
+    const { res } = await play('bytes=999999-', new globalThis.Response(null, {
+      status: 416,
+      headers: { 'content-range': 'bytes */10000' }
+    }))
+    expect(res.statusCode).toBe(416)
+    expect(res.headers['content-range']).toBe('bytes */10000')
+    expect(res.ended).toBe(true)
+  })
+
+  it('ignores an unusable Range and streams the whole file', async () => {
+    const { res, seen } = await play('bytes=9-3', new globalThis.Response(new Uint8Array(10), {
+      status: 200,
+      headers: { 'content-type': 'video/mp4' }
+    }))
+    expect(seen).toBeUndefined()
+    expect(res.statusCode).toBe(200)
+  })
+})

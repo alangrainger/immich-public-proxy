@@ -28,7 +28,11 @@ An optional second container, the upload service, lets visitors add photos to a 
   `[http]`). Share keys are always shortened in logs. `debug` adds a per-request access log.
 - **Security hardening:**
   - Real visitor IPs behind a reverse proxy (`IPP_TRUST_PROXY`).
-  - A wrong-password lockout per visitor and share.
+  - Share passwords are checked with Immich before they're stored, and every guess counts against a lockout per
+    visitor (IPv6 per /64) and per share across all visitors.
+  - Limits on unknown share links and on concurrent zip downloads per visitor.
+  - Downloads are enforced on the server, not only hidden: `IPP_ALLOW_DOWNLOAD` also refuses direct `/original` URLs.
+  - The session cookie is `Secure` over HTTPS and encrypted with AES-256-GCM.
   - A strict Content-Security-Policy, with no inline scripts.
   - `nosniff`, `Referrer-Policy: same-origin` and framing protection.
   - Dependencies patched.
@@ -93,7 +97,7 @@ PublishPort=3000:3000
 ReadOnly=true
 DropCapability=ALL
 NoNewPrivileges=true
-HealthCmd=curl -sf -m 4 http://localhost:3000/share/healthcheck -o /dev/null || exit 1
+HealthCmd=node dist/healthcheck.js
 HealthStartPeriod=10s
 AutoUpdate=registry
 # Give IPP_SHUTDOWN_TIMEOUT (default 8 s) room to finish open transfers
@@ -107,6 +111,9 @@ WantedBy=default.target
 ```
 
 Then run `systemctl --user daemon-reload && systemctl --user start immich-public-proxy`.
+
+The images don't include curl. Healthchecks run `node dist/healthcheck.js`, which asks the app's own healthcheck
+URL and exits non-zero on failure or after 4 s; an older `HealthCmd=curl ...` line has to be changed to it.
 
 Put settings in the `EnvironmentFile=` rather than in `Environment=` lines. Podman reads an env file literally, but
 systemd splits `Environment=` values at spaces and strips quotes. That breaks any value with spaces or JSON in it
@@ -123,7 +130,8 @@ list the variables under `environment:`.
 ### Upload service (optional)
 
 Run `immich-public-proxy-upload` the same way, with its own port (for example, `3001:3000`) and the same
-`IMMICH_URL` and `PUBLIC_BASE_URL`. Its healthcheck is `http://localhost:3000/healthcheck`. Your reverse proxy
+`IMMICH_URL` and `PUBLIC_BASE_URL`. Its healthcheck is also `node dist/healthcheck.js` (it checks
+`http://localhost:3000/healthcheck`). Your reverse proxy
 should route `/upload/*` on the IPP hostname to it. IPP's `IPP_UPLOAD_URL` defaults to `/upload`, and the gallery
 only shows the "Add photos" button when that path answers.
 
@@ -183,11 +191,12 @@ The variables you are most likely to set:
 | `PUBLIC_BASE_URL` | from request | Public URL of IPP, used for link-preview images |
 | `TZ` | `UTC` | Time zone for log timestamps |
 | `LOG_LEVEL` | `info` | `error`, `warn`, `info`, `debug` or `trace` |
-| `IPP_ALLOW_DOWNLOAD` | `0` | 0 = no download buttons, 1 = follow each share's Immich setting, 2 = always |
+| `IPP_ALLOW_DOWNLOAD` | `0` | 0 = no downloads, 1 = follow each share's Immich setting, 2 = always |
 | `IPP_GALLERY_GROUP_BY_DATE` | `false` | `false`, `month` or `day` |
 | `IPP_SHOW_METADATA_*` | all `false` | Per-field EXIF and location info shown to visitors |
 | `IPP_TRUST_PROXY` | private ranges | Which proxies may supply the visitor IP |
 | `IPP_PASSWORD_MAX_ATTEMPTS` | `10` | Wrong passwords per visitor per share before lockout |
+| `IPP_PASSWORD_MAX_ATTEMPTS_PER_SHARE` | `50` | Wrong passwords per share from all visitors before lockout |
 | `IPP_CONTENT_SECURITY_POLICY` | strict | `false` disables it; any other value replaces it |
 | `IPP_UPLOAD_MAX_FILE_SIZE` | `500` | Largest visitor upload, in MB |
 
