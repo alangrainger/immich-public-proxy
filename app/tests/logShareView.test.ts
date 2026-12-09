@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { KeyType, setLogLevel } from '@ipp/core'
+import { KeyType, logShareView, setLogLevel } from '@ipp/core'
 import type { SharedLink } from '@ipp/core'
-import { logShareView } from '../src/share'
 
 // The one INFO line written each time a share is opened.
 

@@ -1,6 +1,6 @@
 import { Readable } from 'stream'
 import crypto from 'crypto'
-import { apiUrl, authHeaders, buildUrl, log as rootLog, streamingRequestInit } from '@ipp/core'
+import { apiUrl, authHeaders, buildUrl, connectionHint, describeError, log as rootLog, streamingRequestInit } from '@ipp/core'
 import { UploadPermit, assertPermit } from './gate'
 
 const log = rootLog.child('upload')
@@ -109,7 +109,7 @@ export async function forwardUpload (permit: UploadPermit, upload: IncomingUploa
     // The generator's throw surfaces here as the fetch rejecting
     if (causedBy(e, UploadTooLargeError)) return { ok: false, status: 413, reason: 'File is larger than declared' }
     if (signal.aborted) return { ok: false, status: 499, reason: 'Visitor cancelled the upload' }
-    log.warn('Upload to Immich failed for ' + upload.filename + ': ' + errorText(e))
+    log.warn('Upload to Immich failed for ' + upload.filename + ': ' + describeError(e) + '. ' + connectionHint(e))
     return { ok: false, status: 502, reason: 'Could not reach Immich' }
   }
 
@@ -129,8 +129,4 @@ function causedBy (e: unknown, type: new () => Error): boolean {
     current = (current as { cause?: unknown }).cause
   }
   return false
-}
-
-function errorText (e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
 }

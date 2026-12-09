@@ -18,6 +18,7 @@ import {
   isKey,
   KeyType,
   listen,
+  logShareView,
   maskPath,
   recordShareMiss,
   refuseShareLookup,
@@ -163,6 +164,7 @@ router.get('/:shareType/:key', shareTypeParam, decodeCookie, asyncHandler(async 
   }
   if (!resolved.ok && resolved.passwordRequired) {
     if (req.password) invalidPasswordResponse(req, res, key)
+    logShareView(req, 'Password page for upload to', key, getKeyTypeFromShare(req.params.shareType))
     res.send(renderPage(h(Password, { shareKey: key, notifyInvalidPassword: !!req.password, basePath: req.baseUrl, shareType: req.params.shareType === 's' ? 's' : 'share' })))
     return
   }
@@ -170,6 +172,7 @@ router.get('/:shareType/:key', shareTypeParam, decodeCookie, asyncHandler(async 
     respondToInvalidRequest(res, 404, resolved.ok ? 'Share does not accept uploads' : resolved.reason)
     return
   }
+  logShareView(req, 'Upload page for', key, resolved.keyType, resolved.link)
   const gallery = galleryUrl()
   res.send(renderPage(h(UploadPage, {
     config: {

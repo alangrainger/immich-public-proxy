@@ -66,7 +66,7 @@ export function renderConfigurationMarkdown (): string {
     '|---|---|',
     '| `error` | Failures only: Immich unreachable (explained once per outage), crashes, fatal config errors. |',
     '| `warn` | Immich connection retries, wrong passwords, Immich errors, invalid config values, dropped uploads. |',
-    '| `info` | Startup summary, `Connected to Immich` (after retries, with attempt count), `Immich is reachable again`, one line per share opened (time, visitor IP, share, album, items, browser), zip downloads, uploads stored. |',
+    '| `info` | Startup summary, `Connected to Immich` (after retries, with attempt count), `Immich is reachable again`, one line per share or upload page opened (time, visitor IP, share, album, items, browser), zip downloads, uploads stored. |',
     '| `debug` | One line per request (method, path, status, time, size, client), full effective config, Immich response bodies, stack traces. |',
     '| `trace` | Every Immich API call and healthcheck requests. |',
     '',

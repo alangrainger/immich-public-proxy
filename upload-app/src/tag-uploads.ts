@@ -14,7 +14,7 @@
 
 import 'dotenv/config'
 import { parseArgs } from 'util'
-import { apiUrl, ConfigError, loadConfig } from '@ipp/core'
+import { apiUrl, ConfigError, connectionHint, describeError, loadConfig } from '@ipp/core'
 import { fieldSeparator, filenamePrefix } from './config'
 import { isUsableSeparator, readUploadFilename, storedPrefix } from './filename'
 
@@ -84,7 +84,7 @@ async function immich<T> (apiKey: string, method: string, path: string, body?: u
       body: body === undefined ? undefined : JSON.stringify(body)
     })
   } catch (e) {
-    throw new ImmichError('Could not reach Immich at ' + apiUrl() + ': ' + (e instanceof Error ? e.message : String(e)))
+    throw new ImmichError('Could not reach Immich at ' + apiUrl() + ': ' + describeError(e) + '. ' + connectionHint(e))
   }
   if (!res.ok) {
     const reply = await res.json().catch(() => null) as { message?: unknown } | null

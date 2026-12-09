@@ -17,6 +17,7 @@ import {
   invalidPasswordResponse,
   isKey,
   log as rootLog,
+  logShareView,
   maskKey,
   Password,
   renderPage,
@@ -28,7 +29,7 @@ import {
   TtlLruCache
 } from '@ipp/core'
 import { ImageSize, IncomingShareRequest, TimelineBucket, TimelineBucketAssets } from './types'
-import { canDownload, logShareView, servableAssets } from './share'
+import { canDownload, servableAssets } from './share'
 import { displayOrder } from './gallery/order'
 import { assetBuffer } from './stream/asset'
 import { downloadAll } from './stream/download'
