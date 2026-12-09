@@ -28,7 +28,7 @@ import {
   TtlLruCache
 } from '@ipp/core'
 import { ImageSize, IncomingShareRequest, TimelineBucket, TimelineBucketAssets } from './types'
-import { canDownload, servableAssets } from './share'
+import { canDownload, logShareView, servableAssets } from './share'
 import { displayOrder } from './gallery/order'
 import { assetBuffer } from './stream/asset'
 import { downloadAll } from './stream/download'
@@ -121,6 +121,7 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
   if (sharedLinkRes.passwordRequired) {
     // `req.key` is already sanitised at this point, but it never hurts to be explicit
     const shareKey = req.key.replace(/[^\w-]/g, '')
+    logShareView(req.req, 'Password page for', req.key, req.keyType)
     res.send(renderPage(h(Password, {
       shareKey,
       notifyInvalidPassword: !!req.password,
@@ -145,7 +146,7 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
     await withDownloadSlot(req.req, res, () => downloadAll(res, link))
   } else if (link.assets.length === 1) {
     // This is an individual item (not a gallery)
-    log.info('Serving share ' + maskKey(req.key) + ' (1 item)')
+    logShareView(req.req, 'Viewed', req.key, req.keyType, link)
     const asset = link.assets[0]
     // Photos default to a direct image unless `singleImage` opts into a gallery;
     // videos default to a gallery unless `singleVideo` is explicitly disabled.
@@ -162,7 +163,7 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
     }
   } else {
     // Multiple images - render as a gallery
-    log.info('Serving share ' + maskKey(req.key) + ' (' + link.assets.length + ' items)')
+    logShareView(req.req, 'Viewed', req.key, req.keyType, link)
     await gallery(res, link)
   }
 }
