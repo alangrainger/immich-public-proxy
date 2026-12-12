@@ -45,7 +45,8 @@ export function sessionMiddleware ({ name, path = '/' }: SessionOptions) {
  */
 export function decodeCookie (req: Request, _res: Response, next: NextFunction) {
   const shareKey = req.params.key
-  const unlock = shareKey ? liveUnlock(req.session?.[shareKey]) : undefined
+  const i = shareKey ? req.session?.k?.[keyId(shareKey)] : undefined
+  const unlock = typeof i === 'number' ? liveUnlock(req.session?.p?.[i]) : undefined
   if (unlock) req.password = unlock.password
   next()
 }
@@ -66,25 +67,44 @@ function liveUnlock (entry: { iv?: unknown, cr?: unknown } | undefined): Unlock 
 // cookie-session base64-encodes the session, so this keeps the cookie under browsers' 4096 bytes
 const MAX_SESSION_JSON = 2900
 
+type Session = NonNullable<Request['session']>
+
+// The session stores each distinct password once, in `p`, and maps a short hash
+// of each unlocked share key to it, in `k`: shares with one password cost ~13
+// bytes each instead of a full entry. A 48-bit hash collision between two shares
+// would only send Immich the wrong password.
+function keyId (key: string) {
+  return crypto.createHash('sha256').update(key).digest('base64url').slice(0, 8)
+}
+
+function loadUnlocks (session: Session) {
+  return {
+    unlocks: (Array.isArray(session.p) ? session.p.map(liveUnlock) : []) as Array<Unlock | undefined>,
+    ids: { ...session.k } as Record<string, number>
+  }
+}
+
 /**
  * Drop expired unlocks, then the oldest ones, until the cookie fits. A browser
  * refuses a cookie over 4096 bytes but still takes the new signature cookie,
  * which then fails to verify and signs the visitor out of every share.
  */
-function fitSession (session: NonNullable<Request['session']>) {
-  for (const key of Object.keys(session)) {
-    if (!liveUnlock(session[key])) delete session[key]
-  }
-  for (const key of Object.keys(session)) {
-    if (JSON.stringify(session).length <= MAX_SESSION_JSON) return
-    delete session[key]
+function saveUnlocks (session: Session, { unlocks, ids }: ReturnType<typeof loadUnlocks>) {
+  const live = Object.entries(ids).filter(([, i]) => unlocks[i])
+  while (true) {
+    const used = [...new Set(live.map(([, i]) => i))]
+    session.p = used.map(i => encrypt(JSON.stringify(unlocks[i])))
+    session.k = Object.fromEntries(live.map(([id, i]) => [id, used.indexOf(i)]))
+    if (JSON.stringify(session).length <= MAX_SESSION_JSON || !live.length) return
+    live.shift()
   }
 }
 
 /**
  * Store a share password in the session cookie as an encrypted payload which
  * expires in 1 hour. After that time, the visitor will need to provide the
- * password again.
+ * password again. Entering the same password for another share renews it for
+ * every share it unlocked.
  *
  * The data is encrypted/decrypted on the server as a db-less way of
  * managing user session data. The data is provided to the server by the
@@ -92,22 +112,26 @@ function fitSession (session: NonNullable<Request['session']>) {
  */
 export function storeUnlock (req: Request, key: string, password: string) {
   if (!req.session) return
-  delete req.session[key] // re-added last, so it counts as the newest
-  req.session[key] = encrypt(JSON.stringify({
-    password,
-    expires: dayjs().add(1, 'hour').format()
-  }))
-  fitSession(req.session)
+  const state = loadUnlocks(req.session)
+  let i = state.unlocks.findIndex(unlock => unlock?.password === password)
+  if (i === -1) i = state.unlocks.push(undefined) - 1
+  state.unlocks[i] = { password, expires: dayjs().add(1, 'hour').format() }
+  delete state.ids[keyId(key)] // re-added last, so it counts as the newest
+  state.ids[keyId(key)] = i
+  saveUnlocks(req.session, state)
 }
 
 /**
- * Give `toKey` the same unlock as `fromKey`. Copying the encrypted entry
- * keeps its expiry, so a second key can't outlive the unlock it came from.
+ * Give `toKey` the same unlock as `fromKey`. Both point to one password
+ * entry, so a second key can't outlive the unlock it came from.
  */
 export function copyUnlock (req: Request, fromKey: string, toKey: string) {
-  if (!req.session?.[fromKey]) return
-  req.session[toKey] = req.session[fromKey]
-  fitSession(req.session)
+  if (!req.session) return
+  const state = loadUnlocks(req.session)
+  const i = state.ids[keyId(fromKey)]
+  if (typeof i !== 'number' || !state.unlocks[i] || state.ids[keyId(toKey)] === i) return
+  state.ids[keyId(toKey)] = i
+  saveUnlocks(req.session, state)
 }
 
 /**
@@ -129,5 +153,8 @@ export function unlockHandler (req: Request, res: Response) {
 export function invalidPasswordResponse (req: Request, res: Response, key: string) {
   log('Invalid password for key ' + key)
   res.status(401)
-  if (req.session) delete req.session[key]
+  if (!req.session) return
+  const state = loadUnlocks(req.session)
+  delete state.ids[keyId(key)]
+  saveUnlocks(req.session, state)
 }
