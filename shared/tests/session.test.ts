@@ -54,6 +54,25 @@ describe('unlockHandler', () => {
   })
 })
 
+/** A request with the browser's cookie handling: a cookie over 4096 bytes is refused. */
+async function request (base: string, cookies: Record<string, string>, path: string, body?: unknown): Promise<string> {
+  const res = await fetch(base + path, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: Object.entries(cookies).map(([k, v]) => k + '=' + v).join('; ')
+    },
+    body: body ? JSON.stringify(body) : undefined
+  })
+  for (const cookie of res.headers.getSetCookie()) {
+    const [pair] = cookie.split(';')
+    const i = pair.indexOf('=')
+    expect(pair.length).toBeLessThanOrEqual(4096)
+    cookies[pair.slice(0, i)] = pair.slice(i + 1)
+  }
+  return res.text()
+}
+
 // Asset URLs carry the share key, so a slug unlock is copied to it and must lock again with the slug
 
 describe('copyUnlock', () => {
@@ -90,22 +109,7 @@ describe('copyUnlock', () => {
 
   afterAll(() => server?.close())
 
-  async function send (path: string, body?: unknown): Promise<string> {
-    const res = await fetch(base + path, {
-      method: body ? 'POST' : 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        Cookie: Object.entries(cookies).map(([k, v]) => k + '=' + v).join('; ')
-      },
-      body: body ? JSON.stringify(body) : undefined
-    })
-    for (const cookie of res.headers.getSetCookie()) {
-      const [pair] = cookie.split(';')
-      const i = pair.indexOf('=')
-      cookies[pair.slice(0, i)] = pair.slice(i + 1)
-    }
-    return res.text()
-  }
+  const send = (path: string, body?: unknown) => request(base, cookies, path, body)
 
   async function unlockSlug () {
     await send('/share/unlock', { key: 'my-slug', password: 'hunter2' })
@@ -131,5 +135,57 @@ describe('copyUnlock', () => {
     expect(await send('/s/my-slug')).toBe('hunter2')
     vi.setSystemTime(1.5 * HOUR)
     expect(await send('/share/share-key')).toBe('')
+  })
+})
+
+// A browser refuses a cookie over 4096 bytes and keeps the new signature, which locks every share
+
+describe('session size', () => {
+  const HOUR = 60 * 60 * 1000
+  let server: Server
+  let base: string
+  let cookies: Record<string, string>
+
+  beforeAll(async () => {
+    const app = express()
+    app.use(sessionMiddleware({ name: 'test-session' }))
+    app.use(express.json())
+    app.post('/share/unlock', unlockHandler)
+    app.get('/share/:key', decodeCookie, (req, res) => {
+      res.send(req.password ?? '')
+    })
+    await new Promise<void>(resolve => {
+      server = app.listen(0, resolve)
+    })
+    base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  })
+
+  beforeEach(() => {
+    cookies = {}
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(0)
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  afterAll(() => server?.close())
+
+  const send = (path: string, body?: unknown) => request(base, cookies, path, body)
+  const shareKey = (n: number) => 'share-key-' + n + '-' + 'x'.repeat(50)
+
+  it('forgets the oldest unlocks instead of outgrowing the cookie', async () => {
+    for (let n = 0; n < 20; n++) await send('/share/unlock', { key: shareKey(n), password: 'password-' + n })
+    expect(await send('/share/' + shareKey(19))).toBe('password-19')
+    expect(await send('/share/' + shareKey(15))).toBe('password-15')
+    expect(await send('/share/' + shareKey(0))).toBe('')
+  })
+
+  it('drops expired unlocks when storing a new one', async () => {
+    await send('/share/unlock', { key: shareKey(0), password: 'hunter2' })
+    const oneUnlock = cookies['test-session'].length
+    for (let n = 1; n < 8; n++) await send('/share/unlock', { key: shareKey(n), password: 'hunter2' })
+    vi.setSystemTime(2 * HOUR)
+    await send('/share/unlock', { key: shareKey(8), password: 'hunter2' })
+    expect(cookies['test-session'].length).toBe(oneUnlock)
   })
 })
