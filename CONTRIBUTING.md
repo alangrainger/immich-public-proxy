@@ -77,9 +77,10 @@ app/
       download.ts         Zip pipeline (concurrency-bounded, retry, abort)
     view/                 Gallery and home page Preact SSR templates (.tsx)
     shared/types.ts       Types shared between server SSR and client (GalleryItem, etc.)
-    client/               Client gallery, virtualisation, lightbox, sidebar
+    client/               Client gallery, virtualisation, lightbox, sidebar, and the 360 viewer (panorama.ts, planet.ts)
   public/                 Static assets served as-is
     photoswipe/           Vendored PhotoSwipe v5
+    pannellum/            Vendored Pannellum 2.5.6, loaded only when a 360 photo opens
     thumbhash/, images/
     style.css, photoswipe-overrides.css
   tests/                  Vitest unit tests for IPP
@@ -121,6 +122,7 @@ The server tsconfig excludes `src/client/`; the client tsconfig only includes `s
 - **Preact** with `preact-render-to-string` for SSR-only templates. No client-side Preact.
 - **PhotoSwipe v5** for the lightbox (vendored under `app/public/photoswipe/`).
 - **thumbhash** for low-res placeholders (vendored).
+- **Pannellum 2.5.6** for the 360 viewer (vendored under `app/public/pannellum/`, unchanged from the npm package).
 - **archiver** for streaming "download all" zips.
 - **cookie-session** for password-protected share sessions.
 - **tsx** for running the server in dev with watch + ESM-native imports.

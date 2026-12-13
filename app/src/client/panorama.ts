@@ -47,15 +47,22 @@ let openView: { close: (dismiss: boolean) => void } | null = null
 // The panorama the visitor closed the viewer on, so auto-open leaves it alone
 let dismissed: GalleryItem | undefined
 
+/*
+  Relative to this file's URL (`/share/static/<version>/js/client/`), so
+  Pannellum loads from the same versioned path as the rest of the client and
+  a release never mixes with a cached copy of an older one.
+*/
+const pannellumUrl = (file: string) => new URL('../../pannellum/' + file, import.meta.url).href
+
 function loadPannellum (): Promise<void> {
   if (!loading) {
     loading = new Promise((resolve, reject) => {
       const css = document.createElement('link')
       css.rel = 'stylesheet'
-      css.href = '/share/static/pannellum/pannellum.css'
+      css.href = pannellumUrl('pannellum.css')
       document.head.appendChild(css)
       const script = document.createElement('script')
-      script.src = '/share/static/pannellum/pannellum.js'
+      script.src = pannellumUrl('pannellum.js')
       script.onload = () => resolve()
       script.onerror = () => {
         loading = null
