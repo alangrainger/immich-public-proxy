@@ -45,19 +45,40 @@ export function sessionMiddleware ({ name, path = '/' }: SessionOptions) {
  */
 export function decodeCookie (req: Request, _res: Response, next: NextFunction) {
   const shareKey = req.params.key
-  const session = req.session?.[shareKey]
-  if (shareKey && session?.iv && session?.cr) {
-    try {
-      const payload = JSON.parse(decrypt({
-        iv: toString(session.iv),
-        cr: toString(session.cr)
-      }))
-      if (payload?.expires && dayjs(payload.expires) > dayjs()) {
-        req.password = payload.password
-      }
-    } catch (e) { }
-  }
+  const unlock = shareKey ? liveUnlock(req.session?.[shareKey]) : undefined
+  if (unlock) req.password = unlock.password
   next()
+}
+
+interface Unlock {
+  password: string
+  expires: string
+}
+
+function liveUnlock (entry: { iv?: unknown, cr?: unknown } | undefined): Unlock | undefined {
+  if (!entry?.iv || !entry?.cr) return
+  try {
+    const unlock = JSON.parse(decrypt({ iv: toString(entry.iv), cr: toString(entry.cr) }))
+    if (unlock?.expires && dayjs(unlock.expires) > dayjs()) return unlock
+  } catch (e) { }
+}
+
+// cookie-session base64-encodes the session, so this keeps the cookie under browsers' 4096 bytes
+const MAX_SESSION_JSON = 2900
+
+/**
+ * Drop expired unlocks, then the oldest ones, until the cookie fits. A browser
+ * refuses a cookie over 4096 bytes but still takes the new signature cookie,
+ * which then fails to verify and signs the visitor out of every share.
+ */
+function fitSession (session: NonNullable<Request['session']>) {
+  for (const key of Object.keys(session)) {
+    if (!liveUnlock(session[key])) delete session[key]
+  }
+  for (const key of Object.keys(session)) {
+    if (JSON.stringify(session).length <= MAX_SESSION_JSON) return
+    delete session[key]
+  }
 }
 
 /**
@@ -71,10 +92,12 @@ export function decodeCookie (req: Request, _res: Response, next: NextFunction) 
  */
 export function storeUnlock (req: Request, key: string, password: string) {
   if (!req.session) return
+  delete req.session[key] // re-added last, so it counts as the newest
   req.session[key] = encrypt(JSON.stringify({
     password,
     expires: dayjs().add(1, 'hour').format()
   }))
+  fitSession(req.session)
 }
 
 /**
@@ -82,7 +105,9 @@ export function storeUnlock (req: Request, key: string, password: string) {
  * keeps its expiry, so a second key can't outlive the unlock it came from.
  */
 export function copyUnlock (req: Request, fromKey: string, toKey: string) {
-  if (req.session?.[fromKey]) req.session[toKey] = req.session[fromKey]
+  if (!req.session?.[fromKey]) return
+  req.session[toKey] = req.session[fromKey]
+  fitSession(req.session)
 }
 
 /**
