@@ -6,6 +6,16 @@
 // panorama never fetch it.
 
 import { state } from './state.js'
+import {
+  ICON_CHEVRON_LEFT,
+  ICON_CHEVRON_RIGHT,
+  ICON_CLOSE,
+  ICON_DOWNLOAD,
+  ICON_EYE,
+  ICON_EYE_OFF,
+  ICON_PLANET,
+  ICON_SPIN
+} from './icons.js'
 import { createPlanet, Planet } from './planet.js'
 import type { GalleryItem } from '../shared/types.js'
 
@@ -81,12 +91,22 @@ function element<K extends keyof HTMLElementTagNameMap> (tag: K, className: stri
   return el
 }
 
-function toolButton (text: string, label: string): HTMLButtonElement {
-  const button = element('button', 'ipp-panorama__btn', text)
-  button.type = 'button'
-  button.title = label
-  button.setAttribute('aria-label', label)
-  return button
+/** Give a toolbar control its tooltip and its accessible name. An icon alone has neither. */
+function describe (control: HTMLElement, label: string): void {
+  control.title = label
+  control.setAttribute('aria-label', label)
+}
+
+/**
+ * An icon control for the viewer's toolbar. `icon` is one of the fixed SVG
+ * strings in icons.ts, never text from a share.
+ */
+function toolControl<K extends 'button' | 'a'> (tag: K, icon: string, label: string): HTMLElementTagNameMap[K] {
+  const control = element(tag, 'ipp-panorama__btn')
+  if (control instanceof HTMLButtonElement) control.type = 'button'
+  control.innerHTML = icon
+  describe(control, label)
+  return control
 }
 
 // stopOrientation first: destroy() leaves the gyroscope's window listener behind
@@ -105,19 +125,22 @@ function open (pswp: PswpInstance, item: GalleryItem): void {
   const view = element('div', 'ipp-panorama__view')
   const canvas = element('canvas', 'ipp-panorama__planet')
   const tools = element('div', 'ipp-panorama__tools')
-  const prev = toolButton('◀', 'Previous photo')
-  const next = toolButton('▶', 'Next photo')
-  const spin = toolButton('', 'Spin speed')
-  const planetButton = toolButton('Planet', 'Little planet view')
-  const hide = toolButton('Hide UI', 'Hide the controls')
-  const close = toolButton('Close', 'Close the 360 view')
+  const prev = toolControl('button', ICON_CHEVRON_LEFT, 'Previous photo')
+  const next = toolControl('button', ICON_CHEVRON_RIGHT, 'Next photo')
+  const spin = toolControl('button', ICON_SPIN, 'Spin speed')
+  // The speed is the one state an icon can't show, so this button keeps a word
+  const spinSpeed = element('span', 'ipp-panorama__speed')
+  spin.append(spinSpeed)
+  const planetButton = toolControl('button', ICON_PLANET, 'Little planet view')
+  const hide = toolControl('button', ICON_EYE_OFF, 'Hide the controls')
+  const close = toolControl('button', ICON_CLOSE, 'Close the 360 view')
   hide.classList.add('ipp-panorama__keep')
   prev.hidden = pswp.currIndex <= 0
   next.hidden = pswp.currIndex >= state.items.length - 1
   tools.append(prev, next, spin)
   tools.append(planetButton)
   if (state.lightboxConfig.showDownload && item.downloadUrl) {
-    const download = element('a', 'ipp-panorama__btn', 'Download')
+    const download = toolControl('a', ICON_DOWNLOAD, 'Download')
     download.href = item.downloadUrl
     download.download = item.downloadFilename
     tools.append(download)
@@ -132,7 +155,10 @@ function open (pswp: PswpInstance, item: GalleryItem): void {
   pswp.on('openingAnimationEnd', focusClose)
 
   const speed = () => SPIN_LEVELS[spinLevel][1]
-  const labelSpin = () => { spin.textContent = 'Spin: ' + SPIN_LEVELS[spinLevel][0] }
+  const labelSpin = () => {
+    spinSpeed.textContent = SPIN_LEVELS[spinLevel][0]
+    describe(spin, 'Spin speed: ' + SPIN_LEVELS[spinLevel][0])
+  }
   labelSpin()
 
   let pano: PannellumViewer | null = null
@@ -217,7 +243,8 @@ function open (pswp: PswpInstance, item: GalleryItem): void {
   close.onclick = () => finish(true)
   hide.onclick = () => {
     const clean = root.classList.toggle('ipp-panorama--clean')
-    hide.textContent = clean ? 'Show UI' : 'Hide UI'
+    hide.innerHTML = clean ? ICON_EYE : ICON_EYE_OFF
+    describe(hide, clean ? 'Show the controls' : 'Hide the controls')
   }
   spin.onclick = () => {
     spinLevel = (spinLevel + 1) % SPIN_LEVELS.length

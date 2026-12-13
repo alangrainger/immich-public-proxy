@@ -52,9 +52,9 @@ Offer a 360 viewer for equirectangular panoramas, as detected by Immich. A 360 b
 
 ## `panoramaAutoOpen`
 
-**Type:** `bool` · **Default:** `true`
+**Type:** `bool` · **Default:** `false`
 
-Open the 360 viewer straight away when a panorama slide is shown, instead of waiting for the 360 button. Only takes effect when [`panorama`](#panorama) is on.
+Open the 360 viewer straight away when a panorama slide is shown, instead of waiting for the 360 button. The viewer covers the photo, so a visitor then moves to the next photo with the viewer's own buttons or the arrow keys, not with a swipe. Only takes effect when [`panorama`](#panorama) is on.
 
 ## `options`
 

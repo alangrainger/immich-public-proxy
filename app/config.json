@@ -57,7 +57,7 @@
       "showDownload": true,
       "autoPlayVideos": false,
       "panorama": true,
-      "panoramaAutoOpen": true,
+      "panoramaAutoOpen": false,
       "options": {}
     },
     "customInvalidResponse": false,

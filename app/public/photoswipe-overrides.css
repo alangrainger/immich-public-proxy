@@ -207,27 +207,67 @@ html.pswp-no-arrows .pswp__button--arrow {
 }
 .ipp-panorama__tools {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 8px;
+  right: 8px;
   z-index: 3;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   justify-content: flex-end;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 16px);
 }
+/* Round icon buttons in the look of the lightbox toolbar, on a dark disc
+   because a 360 photo can be any colour behind them */
 .ipp-panorama__btn {
-  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 9px;
   border: 0;
-  border-radius: 6px;
-  background: #fff;
-  color: #000;
-  font: 600 14px sans-serif;
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font: 500 13px var(--font-sans, sans-serif);
   text-decoration: none;
   cursor: pointer;
+  transition: background-color 0.15s;
 }
+/* `display: flex` above outranks the browser's own rule for `hidden` */
+.ipp-panorama__btn[hidden] {
+  display: none;
+}
+.ipp-panorama__btn:hover,
+.ipp-panorama__btn:focus-visible {
+  background: rgba(0, 0, 0, 0.75);
+  outline: none;
+}
+.ipp-panorama__btn:focus-visible {
+  box-shadow: 0 0 0 2px #fff;
+}
+.ipp-panorama__btn svg,
+.ipp-panorama__btn .pswp__icn {
+  position: static;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: inherit;
+  fill: currentColor;
+}
+.ipp-panorama__speed {
+  padding-right: 4px;
+}
+/* A mode that is on: the planet view */
 .ipp-panorama__btn--on {
-  background: #ffd54a;
+  background: #fff;
+  color: #000;
+}
+.ipp-panorama__btn--on:hover,
+.ipp-panorama__btn--on:focus-visible {
+  background: rgba(255, 255, 255, 0.85);
 }
 .ipp-panorama__label {
   display: block;
