@@ -1,13 +1,22 @@
+import { KeyType } from '../types'
 import { jsonForInlineScript } from '../utils/text'
 
 interface PasswordProps {
   shareKey: string
+  /** Whether `shareKey` is a share key or a slug: the unlock checks the password with Immich. */
+  keyType: KeyType
   notifyInvalidPassword: boolean
   /** Path prefix the app is mounted under, without a trailing slash. Empty at the root. */
   basePath?: string
 }
 
 const submitScript = (unlockUrl: string) => `
+  function showMessage (text) {
+    const message = document.getElementById('unlock-message')
+    message.textContent = text
+    message.hidden = false
+  }
+
   async function submitForm (formElement) {
     const formData = new FormData(formElement)
     try {
@@ -18,6 +27,12 @@ const submitScript = (unlockUrl: string) => `
       })
       if (res.status === 200) {
         window.location.reload()
+      } else if (res.status === 401) {
+        showMessage('Invalid password')
+        formElement.elements.password.select()
+      } else if (res.status === 429) {
+        const minutes = Math.max(1, Math.ceil(Number(res.headers.get('Retry-After')) / 60)) || 10
+        showMessage('Too many wrong passwords. Try again in ' + minutes + (minutes === 1 ? ' minute.' : ' minutes.'))
       }
     } catch (e) { }
   }
@@ -29,7 +44,7 @@ const submitScript = (unlockUrl: string) => `
     })
 `
 
-export function Password ({ shareKey, notifyInvalidPassword, basePath = '' }: PasswordProps) {
+export function Password ({ shareKey, keyType, notifyInvalidPassword, basePath = '' }: PasswordProps) {
   return (
     <html lang="en">
       <head>
@@ -53,8 +68,9 @@ export function Password ({ shareKey, notifyInvalidPassword, basePath = '' }: Pa
                   required
                   autoFocus
                 />
-                {notifyInvalidPassword && <small>Invalid password</small>}
+                <small id="unlock-message" hidden={!notifyInvalidPassword}>{notifyInvalidPassword ? 'Invalid password' : ''}</small>
                 <input type="hidden" name="key" value={shareKey}/>
+                <input type="hidden" name="keyType" value={keyType}/>
                 <button type="submit">
                   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"

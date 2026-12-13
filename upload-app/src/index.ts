@@ -8,6 +8,7 @@ import dayjs from 'dayjs'
 import { h } from 'preact'
 import {
   addNoStoreHeaders,
+  applyTrustProxy,
   asyncHandler,
   CORE_PUBLIC_DIR,
   decodeCookie,
@@ -26,7 +27,8 @@ import {
   SharedLink,
   slugLinksDisabled,
   title,
-  unlockHandler
+  unlockHandler,
+  warnAboutUnknownKeys
 } from '@ipp/core'
 import { askName, chunkSize, galleryUrl, maxFileSize, uploadNotice } from './config'
 import { createChunkedReceiver, createChunkedUploads } from './chunked'
@@ -41,7 +43,16 @@ import { UploadPage } from './view/upload'
   config.json sits one level above this file, which is /app/config.json in
   the image.
 */
-loadConfig({ defaultPath: resolve(__dirname, '../config.json') })
+const config = loadConfig({ defaultPath: resolve(__dirname, '../config.json') })
+
+/*
+  Name each `ipp.upload` key the service will not read. The rest of a shared
+  config file is IPP's, which checks it itself.
+*/
+warnAboutUnknownKeys(config, [resolve(__dirname, 'config.defaults.json'), resolve(__dirname, '../config.json')], {
+  exempt: ['ipp.upload.notifyHeaders'],
+  only: ['ipp.upload']
+})
 
 const admit = createUploadAdmission()
 const receiveUpload = createUploadReceiver(admit)
@@ -51,6 +62,7 @@ const inProduction = process.env.NODE_ENV === 'production'
 
 const app = express()
 app.disable('x-powered-by')
+applyTrustProxy(app)
 
 /*
   The server has no whole-request timeout (see `requestTimeout` at the end),
@@ -142,7 +154,12 @@ router.get('/:shareType(share|s)/:key', decodeCookie, asyncHandler(async (req, r
   const resolved = await resolveShare(req)
   if (!resolved.ok && resolved.passwordRequired) {
     if (req.password) invalidPasswordResponse(req, res, key)
-    res.send(renderPage(h(Password, { shareKey: key, notifyInvalidPassword: !!req.password, basePath: req.baseUrl })))
+    res.send(renderPage(h(Password, {
+      shareKey: key,
+      keyType: getKeyTypeFromShare(req.params.shareType),
+      notifyInvalidPassword: !!req.password,
+      basePath: req.baseUrl
+    })))
     return
   }
   if (!resolved.ok || !uploadAllowed(resolved.link, resolved.keyType)) {

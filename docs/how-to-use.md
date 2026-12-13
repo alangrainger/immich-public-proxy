@@ -17,7 +17,8 @@ instead. Slug links can be turned off with [`allowSlugLinks`](/config/ipp-option
 The settings on the shared link in Immich are respected:
 
 - **Password.** Visitors must enter the password before IPP serves anything from the share. It is remembered in an
-  encrypted cookie for an hour, after which they are asked again.
+  encrypted cookie for an hour, after which they are asked again. Wrong passwords are limited by
+  [`unlockRateLimit`](/config/ipp-options#unlockratelimit).
 - **Expiry.** An expired link returns a 404, the same as an unknown one. The expiry date can be shown on the gallery
   with [`gallery.showExpiryDate`](/config/gallery#showexpirydate).
 - **Allow downloads.** Decides whether Immich will serve the original files. See
@@ -25,7 +26,8 @@ The settings on the shared link in Immich are respected:
 - **Show metadata.** When it is off, IPP hides the description, EXIF and location data regardless of its own
   [metadata settings](/config/metadata).
 - **Allow public user to upload.** When it is on and you run the optional upload service, the gallery shows an
-  **Add photos** button. See [Let visitors send photos back](/visitor-uploads).
+  **Add photos** button. From Immich 4, a new shared link starts with this option off. See
+  [Let visitors send photos back](/visitor-uploads).
 
 ## What visitors see
 

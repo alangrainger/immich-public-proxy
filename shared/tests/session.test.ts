@@ -2,39 +2,65 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } 
 import express from 'express'
 import type { Server } from 'http'
 import type { AddressInfo } from 'net'
-import { copyUnlock, decodeCookie, sessionMiddleware, unlockHandler } from '../src/session'
+import { loadConfig } from '../src/config/loader'
+import { passwordAccepted } from '../src/immich/share'
+import { copyUnlock, decodeCookie, sessionMiddleware, UNLOCK_WINDOW_MS, unlockHandler } from '../src/session'
+
+// The unlock asks Immich whether the password is right. Here every password is, unless a test says otherwise.
+vi.mock('../src/immich/share', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/immich/share')>(),
+  passwordAccepted: vi.fn(async () => true)
+}))
+
+/** An app with only the unlock route, and a function that posts a body to it. */
+async function unlockServer () {
+  const app = express()
+  app.use(sessionMiddleware({ name: 'test-session' }))
+  app.use(express.json())
+  app.post('/share/unlock', unlockHandler)
+  const server = await new Promise<Server>(resolve => {
+    const listening = app.listen(0, () => resolve(listening))
+  })
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  const unlock = (body: unknown): Promise<Response> => fetch(base + '/share/unlock', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  return { server, unlock }
+}
 
 // The unlock body is visitor input: only a share-shaped key and a string password may reach the cookie
 
 describe('unlockHandler', () => {
   let server: Server
-  let base: string
+  let unlock: (body: unknown) => Promise<Response>
 
   beforeAll(async () => {
-    const app = express()
-    app.use(sessionMiddleware({ name: 'test-session' }))
-    app.use(express.json())
-    app.post('/share/unlock', unlockHandler)
-    await new Promise<void>(resolve => {
-      server = app.listen(0, resolve)
-    })
-    base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    ({ server, unlock } = await unlockServer())
   })
 
-  afterAll(() => server?.close())
+  afterEach(() => vi.mocked(passwordAccepted).mockClear())
 
-  async function unlock (body: unknown): Promise<Response> {
-    return fetch(base + '/share/unlock', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    })
-  }
+  afterAll(() => server?.close())
 
   it('stores a share-shaped key with a string password', async () => {
     const res = await unlock({ key: 'abc-DEF_123', password: 'hunter2' })
     expect(res.status).toBe(200)
     expect(res.headers.get('set-cookie')).toContain('test-session=')
+    expect(passwordAccepted).toHaveBeenCalledWith('key', 'abc-DEF_123', 'hunter2')
+  })
+
+  it('checks a slug as a slug', async () => {
+    await unlock({ key: 'my-slug', keyType: 'slug', password: 'hunter2' })
+    expect(passwordAccepted).toHaveBeenCalledWith('slug', 'my-slug', 'hunter2')
+  })
+
+  it('never sends a malformed body to Immich', async () => {
+    await unlock({ key: '../../etc', password: 'hunter2' })
+    await unlock({ key: 'abc', password: { nested: true } })
+    await unlock({ key: 'abc', password: '' })
+    expect(passwordAccepted).not.toHaveBeenCalled()
   })
 
   it('ignores a key that is not share-shaped', async () => {
@@ -51,6 +77,82 @@ describe('unlockHandler', () => {
       expect(res.status).toBe(200)
       expect(res.headers.get('set-cookie')).toBeNull()
     }
+  })
+})
+
+// A wrong password is never stored, and an address gets only so many of them for one share
+
+describe('unlock limit', () => {
+  let server: Server
+  let unlock: (body: unknown) => Promise<Response>
+
+  beforeAll(async () => {
+    ({ server, unlock } = await unlockServer())
+  })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.mocked(passwordAccepted).mockImplementation(async (_keyType, _key, password) => password === 'right')
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.mocked(passwordAccepted).mockImplementation(async () => true)
+    delete process.env.CONFIG
+    loadConfig()
+  })
+
+  afterAll(() => server?.close())
+
+  // The default of `ipp.unlockRateLimit`
+  const LIMIT = 50
+  const wrong = (key: string, times: number) => Promise.all(Array.from({ length: times }, () => unlock({ key, password: 'wrong' })))
+
+  it('answers 401 for a wrong password and stores nothing', async () => {
+    const res = await unlock({ key: 'limit-a', password: 'wrong' })
+    expect(res.status).toBe(401)
+    expect(res.headers.get('set-cookie')).toBeNull()
+  })
+
+  it('refuses any password after the limit of wrong ones, even a right one, until the window has passed', async () => {
+    expect((await wrong('limit-b', LIMIT)).map(res => res.status)).toEqual(Array(LIMIT).fill(401))
+    const refused = await unlock({ key: 'limit-b', password: 'right' })
+    expect(refused.status).toBe(429)
+    expect(refused.headers.get('retry-after')).toBe(String(UNLOCK_WINDOW_MS / 1000))
+    expect(refused.headers.get('set-cookie')).toBeNull()
+
+    vi.setSystemTime(Date.now() + UNLOCK_WINDOW_MS)
+    expect((await unlock({ key: 'limit-b', password: 'right' })).status).toBe(200)
+  })
+
+  it('does not count a right password', async () => {
+    for (let n = 0; n < 15; n++) expect((await unlock({ key: 'limit-c', password: 'right' })).status).toBe(200)
+    expect((await wrong('limit-c', LIMIT)).every(res => res.status === 401)).toBe(true)
+  })
+
+  it('counts each share on its own', async () => {
+    await wrong('limit-d', LIMIT)
+    expect((await unlock({ key: 'limit-d', password: 'right' })).status).toBe(429)
+    expect((await unlock({ key: 'limit-e', password: 'right' })).status).toBe(200)
+  })
+
+  it('takes a lower limit from ipp.unlockRateLimit', async () => {
+    process.env.CONFIG = JSON.stringify({ ipp: { unlockRateLimit: 3 } })
+    loadConfig()
+    expect((await wrong('limit-h', 4)).map(res => res.status).sort()).toEqual([401, 401, 401, 429])
+  })
+
+  it('has no limit when ipp.unlockRateLimit is 0', async () => {
+    process.env.CONFIG = JSON.stringify({ ipp: { unlockRateLimit: 0 } })
+    loadConfig()
+    expect((await wrong('limit-f', LIMIT + 10)).every(res => res.status === 401)).toBe(true)
+  })
+
+  it('refuses a slug when slug links are off', async () => {
+    process.env.CONFIG = JSON.stringify({ ipp: { allowSlugLinks: false } })
+    loadConfig()
+    expect((await unlock({ key: 'limit-g', keyType: 'slug', password: 'right' })).status).toBe(401)
+    expect((await unlock({ key: 'limit-g', password: 'right' })).status).toBe(200)
   })
 })
 

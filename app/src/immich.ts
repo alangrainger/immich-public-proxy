@@ -19,7 +19,6 @@ import {
   log,
   Password,
   renderPage,
-  request,
   respondToInvalidRequest,
   TtlLruCache
 } from '@ipp/core'
@@ -108,6 +107,7 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
     const shareKey = req.key.replace(/[^\w-]/g, '')
     res.send(renderPage(h(Password, {
       shareKey,
+      keyType: req.keyType || KeyType.key,
       notifyInvalidPassword: !!req.password
     })))
     return
@@ -366,21 +366,6 @@ export function fetchAssetDetail (asset: Asset): Promise<Asset | undefined> {
     if (!res.ok) return undefined
     return await res.json() as Asset
   })
-}
-
-/**
- * Get the content-type of a video, for the lightbox <video> element. Undefined
- * when Immich can't serve it, so one missing video doesn't break the share #119
- */
-export async function getVideoContentType (asset: Asset): Promise<string | undefined> {
-  const headers = await authHeadersForAsset(asset)
-  const data = await request(buildUrl('/assets/' + encodeURIComponent(asset.id) + '/video/playback', {
-    [asset.keyType]: asset.key
-  }), { headers })
-  if (!(data instanceof globalThis.Response)) return undefined
-  // Only the header is needed; an unread body keeps the whole video download open
-  await data.body?.cancel()
-  return data.headers.get('Content-Type') || undefined
 }
 
 /**

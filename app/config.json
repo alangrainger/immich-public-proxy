@@ -9,6 +9,8 @@
     "allowSlugLinks": true,
     "uploadUrl": "/upload",
     "shareCacheTime": 120,
+    "trustProxy": false,
+    "unlockRateLimit": 50,
     "showMetadata": {
       "description": {
         "caption": false,

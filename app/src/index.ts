@@ -6,6 +6,7 @@ import { resolve } from 'path'
 import {
   addNoStoreHeaders,
   addResponseHeaders,
+  applyTrustProxy,
   Asset,
   AssetType,
   asyncHandler,
@@ -26,7 +27,8 @@ import {
   setInvalidRequestHandler,
   SharedLink,
   slugLinksDisabled,
-  unlockHandler
+  unlockHandler,
+  warnAboutUnknownKeys
 } from '@ipp/core'
 import { fetchAssetDetail, getShareByKey, handleShareRequest } from './immich'
 import { buildAssetMetadata } from './gallery/metadata'
@@ -47,7 +49,7 @@ import { Home } from './view/home'
   config.json sits one level above this file (src/ in dev, dist/ in the
   image), which is /app/config.json in the image.
 */
-loadConfig({ defaultPath: resolve(__dirname, '../config.json') })
+const config = loadConfig({ defaultPath: resolve(__dirname, '../config.json') })
 
 const removedSwitches = removedMetadataSwitches()
 if (removedSwitches.length) {
@@ -59,12 +61,22 @@ if (removedSwitches.length) {
 }
 
 /*
+  A typo or a pre-4.0 key does nothing and says nothing, so name each one in
+  the log. `ipp.upload` is the upload service's part of a shared config file.
+*/
+warnAboutUnknownKeys(config, [resolve(__dirname, 'config.defaults.json'), resolve(__dirname, '../config.json')], {
+  exempt: ['ipp.responseHeaders', 'ipp.lightbox.options'],
+  ignore: ['ipp.upload']
+})
+
+/*
   Route every invalid response, including core's, through IPP's handler file,
   so an operator's mounted replacement applies everywhere.
 */
 setInvalidRequestHandler(ippInvalidRequestHandler)
 
 const app = express()
+applyTrustProxy(app)
 app.use(sessionMiddleware({ name: 'session' }))
 // For parsing the password unlock form and POSTed JSON payloads
 app.use(express.json())

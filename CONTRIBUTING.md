@@ -31,7 +31,7 @@ Request flow for a typical share URL like `https://proxy.example.com/share/<key>
 The repo is an npm workspace with three packages: `shared/` is `@ipp/core`, the read-side code both apps share; `app/` is IPP itself; and `upload-app/` is the optional upload service, the only code that writes to Immich. Run `npm install` at the root; there is one lockfile.
 
 ```
-.github/workflows/        ci.yaml builds and pushes both Docker images on v* tags; docs.yaml deploys the docs site
+.github/workflows/        test.yaml lints, builds and tests every pull request and push to main; ci.yaml builds and pushes both Docker images on v* tags; docs.yaml deploys the docs site
 package.json              Workspace root: scripts that delegate to the workspaces; no dependencies
 package-lock.json         The one lockfile for every workspace
 .eslintrc                 Lint config for every workspace
@@ -43,12 +43,15 @@ shared/                   @ipp/core - read-side only, knows nothing about galler
     immich/share.ts       fetchSharedLink, password login + token cache, auth headers, title, slug-link gate
     config/loader.ts      loadConfig() reads env / file; the app passes its default path
     config/access.ts      getConfigOption() reads the loaded config
+    config/validate.ts    Startup warnings for config keys the app will not read: unknown, renamed, or the wrong shape
+    config/renamed.ts     The pre-4.0 key names and their current ones, in step with docs/config/upgrading.md
     http.ts               Operator-configured and no-store response headers, abortOnClose, asyncHandler, CORE_PUBLIC_DIR
+    proxy.ts              ipp.trustProxy: which reverse proxies may report the visitor's address
     invalidRequest.ts     The 404 policy (never cached), errorHandler, and setInvalidRequestHandler for the app's own handler file
-    session.ts            Cookie session, decodeCookie, unlock handler, invalid-password response
+    session.ts            Cookie session, decodeCookie, the unlock handler with its limit on wrong passwords, invalid-password response
     encrypt.ts            Cookie-session encryption for password-protected shares
     version.ts            App version from APP_VERSION or the app's package.json
-    utils/                log, sanitize (filenames), text (escaping), ttlLruCache, webStream (incl. streaming request bodies)
+    utils/                log, sanitize (filenames), text (escaping), ttlLruCache, windowBudget (rate limits), webStream (incl. streaming request bodies)
     view/                 Page renderer, theme script, password page
   public/                 Static assets both apps serve: pico, Inter font, favicon, theme.css (tokens, page base, page header)
   tests/                  Vitest unit tests for core
@@ -90,7 +93,6 @@ upload-app/               immich-public-proxy-upload - one page per share; strea
     receive.ts            Validates one upload request: rate limit, length, filename, type, byte budget
     forward.ts            The service's only Immich write call: multipart POST /assets under the share key
     chunked.ts            A large file in chunks: uploads in progress, each feeding one open POST /assets
-    limits.ts             Fixed-window budgets for the rate limit and the byte budget
     filename.ts           Stored filename: sanitised, prefixed, extension kept; and reading the visitor fields back
     notify.ts             Optional JSON webhook per stored file
     tag-uploads.ts        Owner-run CLI that tags uploads by visitor name with the owner's API key; the service never loads it
@@ -170,7 +172,7 @@ Beyond unit tests, exercise the gallery end-to-end against a real Immich instanc
 
 ## Conventions for adding code
 
-**Configuration.** New options go in `app/config.json` under the appropriate `ipp.*` namespace, read via `getConfigOption`, and documented on the page for their group under `docs/config/` (see `docs/README.md` for the conventions). `npm test` and the docs build fail until the page matches. Prefer a group toggle plus per-field overrides over a single flat boolean when several related toggles cluster, following the `ipp.showMetadata` pattern. Rename a key only in a major version: the old name simply stops being read (no compatibility shim), and the rename gets a row in Renamed config keys (`docs/config/upgrading.md`) plus a line in that release's upgrade notes.
+**Configuration.** New options go in `app/config.json` under the appropriate `ipp.*` namespace, read via `getConfigOption`, and documented on the page for their group under `docs/config/` (see `docs/README.md` for the conventions). `npm test` and the docs build fail until the page matches. Prefer a group toggle plus per-field overrides over a single flat boolean when several related toggles cluster, following the `ipp.showMetadata` pattern. Rename a key only in a major version: the old name simply stops being read (no compatibility shim), and the rename gets a row in Renamed config keys (`docs/config/upgrading.md`), the same entry in `shared/src/config/renamed.ts` so the startup warning names the new key, plus a line in that release's upgrade notes.
 
 **Privacy of responses.** Always return 404 for invalid or upstream-failed requests. Use `respondToInvalidRequest` from `@ipp/core` rather than crafting ad-hoc error responses; it calls IPP's `invalidRequestHandler`, which index.ts registers at startup. Do not surface Immich status codes or error bodies to the client.
 
@@ -212,6 +214,7 @@ Do not push tags as part of a PR; releases are cut by the maintainer.
 For anything non-trivial, open a [Feature Request discussion](https://github.com/alangrainger/immich-public-proxy/discussions/categories/feature-requests) first. The maintainer would rather discuss fit with the read-only/lean philosophy before you spend time on a PR.
 
 - Branch from `main`.
+- Run `npm run lint`, `npm run build` and `npm test` before you push. The same three run on every pull request, and a red run is not reviewed.
 - Update the page under `docs/config/` if you added or changed config keys, following `docs/README.md`.
 - If your change has a user-visible behavior, include a one-line note in the PR description about how to exercise it.
 

@@ -156,6 +156,29 @@ A shorter time costs more calls to Immich. Each refresh of an album takes one ca
 
 Other visitors also wait for [`gallery.cacheTime`](/config/gallery#cachetime), a separate cache in their browser. The visitor who sent the photo skips that one: the upload page's "Back to gallery" link fetches a fresh copy of the gallery page.
 
+## `trustProxy`
+
+**Type:** `various` · **Default:** `false`
+
+Which reverse proxies IPP believes when they report a visitor's address in the `X-Forwarded-For` header. With `false`, IPP sees every visitor at the address of the reverse proxy, so [`unlockRateLimit`](#unlockratelimit) and the upload service's [`rateLimit`](/config/upload-service#ratelimit) count all visitors of a share together.
+
+- `false` - believe no proxy, and use the address that connects to the container
+- `1` - one reverse proxy is in front of the container. Use `2` for two in a row, such as Cloudflare and then Caddy, and so on
+- `"10.0.0.0/8"` - believe only a proxy at this address or in this subnet. Several can be given, as `"loopback, 172.16.0.0/12"` or as a list
+
+`true` is ignored, with a warning in the log, because it would take the address from a header that the visitor can write. IPP also reads `X-Forwarded-Proto` from a proxy it believes, for the link preview URL when [`PUBLIC_BASE_URL`](/config/environment-variables#public-base-url) is not set. The upload service reads this key too.
+
+> [!WARNING]
+> Count only proxies that visitors cannot get past. If the container's port can be reached directly, a visitor who connects to it can claim any address.
+
+## `unlockRateLimit`
+
+**Type:** `int` · **Default:** `50`
+
+Wrong passwords accepted from one visitor address for one password-protected share in 10 minutes. After that, IPP refuses every password from that address for that share, right or wrong, until the 10 minutes have passed, and the password page says how long to wait. A correct password does not count. `0` turns the limit off.
+
+The address is the one that connects to IPP. Behind a reverse proxy that is the proxy's address for every visitor, so the limit covers each share as a whole: the wrong passwords of every visitor count together, and one person who keeps sending them locks the share for new visitors. Visitors who have already unlocked it are not affected. Set [`trustProxy`](#trustproxy) to count each visitor on their own. The upload service reads this key too, and keeps its own count.
+
 ## `gallery`
 
 **Type:** `object`

@@ -1,0 +1,44 @@
+name: Lint, build and test
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+# A pull request from a fork runs with this read-only token and no secrets
+permissions:
+  contents: read
+
+# A new push to a branch or pull request replaces the run in progress for it
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # tsc over the three workspaces and both page clients, so this is the type check too
+      - name: Build
+        run: npm run build
+
+      # Every workspace's unit tests, then the check of the config reference pages against both config.json files
+      - name: Test
+        run: npm test

@@ -42,8 +42,12 @@ describe('readUploadFilename', () => {
 const ME = 'aaaaaaaa-0000-4000-8000-000000000001'
 const PARTNER = 'aaaaaaaa-0000-4000-8000-000000000002'
 
-/** A fake Immich: one owner, a few uploads over two search pages, and tag state that persists between runs. */
-function fakeImmich (extraAssets: Array<Record<string, unknown>> = []) {
+/**
+ * A fake Immich: one owner, a few uploads over two search pages, and tag state
+ * that persists between runs. It pages by cursor, as Immich 3.2 and later do,
+ * unless `paging` is `page`, which is all that Immich 3.0 and 3.1 have.
+ */
+function fakeImmich (extraAssets: Array<Record<string, unknown>> = [], paging: 'cursor' | 'page' = 'cursor') {
   let next = 0
   const asset = (originalFileName: string, extra: Record<string, unknown> = {}) => ({
     id: 'asset-' + (++next), ownerId: ME, originalFileName, visibility: 'timeline', isTrashed: false, ...extra
@@ -72,7 +76,15 @@ function fakeImmich (extraAssets: Array<Record<string, unknown>> = []) {
     if ((init.headers as Record<string, string>)['x-api-key'] !== 'good-key') return json({ message: 'Invalid API key' }, 401)
     if (path === '/users/me') return json({ id: ME })
     if (path === '/search/metadata') {
-      return json({ assets: body.page === 1 ? { items: page1, nextPage: '2' } : { items: page2, nextPage: null } })
+      if (paging === 'page') {
+        // An older Immich refuses a property it does not know
+        if ('cursor' in body) return json({ message: 'property cursor should not exist' }, 400)
+        return json({ assets: (body.page ?? 1) === 1 ? { items: page1, nextPage: '2' } : { items: page2, nextPage: null } })
+      }
+      const first = body.cursor === undefined && body.page === undefined
+      if (!first && body.cursor !== 'cursor-2') return json({ message: 'Bad cursor' }, 400)
+      // The deprecated page number is still in the reply, as Immich 4.0 sends it
+      return json({ assets: first ? { items: page1, nextCursor: 'cursor-2', nextPage: '2' } : { items: page2, nextCursor: null, nextPage: null } })
     }
     if (path === '/tags') {
       return json(body.tags.map((value: string) => {
@@ -131,6 +143,27 @@ describe('tagUploads', () => {
     const summary = await tagUploads(options())
     expect(summary.named.has('bob')).toBe(false)
     expect(lines[0]).toBe('Found 5 files starting with "ipp_upload_".')
+  })
+
+  it('pages by number on an Immich older than 3.2, which has no cursor', async () => {
+    const immich = fakeImmich([], 'page')
+    vi.stubGlobal('fetch', immich.fetch)
+    await tagUploads(options())
+    const searches = immich.calls.filter(call => call.path === '/search/metadata').map(call => call.body)
+    expect(searches).toHaveLength(2)
+    expect(searches[1]).toMatchObject({ page: 2 })
+    expect(lines.join('\n')).toContain('zoë-müller')
+  })
+
+  it('pages by cursor on Immich 3.2 and later, and never sends the deprecated page number', async () => {
+    const immich = fakeImmich()
+    vi.stubGlobal('fetch', immich.fetch)
+    await tagUploads(options())
+    const searches = immich.calls.filter(call => call.path === '/search/metadata').map(call => call.body)
+    expect(searches).toHaveLength(2)
+    expect(searches[1]).toMatchObject({ cursor: 'cursor-2' })
+    expect(searches.some(search => 'page' in search)).toBe(false)
+    expect(lines.join('\n')).toContain('zoë-müller')
   })
 
   it('tags with --apply, and a second run tags nothing new', async () => {

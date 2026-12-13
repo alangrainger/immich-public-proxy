@@ -70,7 +70,7 @@ export function Gallery (props: GalleryProps) {
         <link rel="icon" href="/share/static/favicon.ico" type="image/x-icon"/>
         <link type="text/css" rel="stylesheet" href={`/share/static/${ASSET_VERSION}/theme.css`}/>
         <link type="text/css" rel="stylesheet" href={`/share/static/${ASSET_VERSION}/style.css`}/>
-        <link type="text/css" rel="stylesheet" href="/share/static/photoswipe/photoswipe.css"/>
+        <link type="text/css" rel="stylesheet" href={`/share/static/${ASSET_VERSION}/photoswipe/photoswipe.css`}/>
         <link type="text/css" rel="stylesheet" href={`/share/static/${ASSET_VERSION}/photoswipe-overrides.css`}/>
       </head>
       <body>

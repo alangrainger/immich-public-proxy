@@ -2,6 +2,8 @@
   "ipp": {
     "allowSlugLinks": true,
     "customInvalidResponse": false,
+    "trustProxy": false,
+    "unlockRateLimit": 50,
     "upload": {
       "maxFileSize": 500,
       "chunkSize": 0,

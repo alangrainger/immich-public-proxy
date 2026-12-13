@@ -45,7 +45,14 @@ export async function fetchSharedLink (key: string, keyType: KeyType = KeyType.k
     [keyType]: key
   })
   const headers = await authHeaders(keyType, key, password)
-  const res = await fetch(url, { headers })
+  let res: Response
+  try {
+    res = await fetch(url, { headers })
+  } catch (e) {
+    // Immich is down or unreachable. The same answer as any other failed lookup.
+    log('Could not reach Immich at ' + apiUrl() + ' for key ' + key + ': ' + (e instanceof Error ? e.message : String(e)))
+    return { valid: false }
+  }
   if ((res.headers.get('Content-Type') || '').toLowerCase().includes('application/json')) {
     const jsonBody = await res.json()
     if (jsonBody) {
@@ -106,6 +113,15 @@ export async function authHeaders (keyType: KeyType, key: string, password?: str
   if (!password) return {}
   const token = await getSharedLinkToken(key, password, keyType)
   return token ? { Cookie: `immich_shared_link_token=${token}` } : {}
+}
+
+/**
+ * Whether Immich accepts `password` for a share. A login that fails for any
+ * reason is a no. An accepted login leaves its token in the cache, so the page
+ * load that follows an unlock does not log in again.
+ */
+export async function passwordAccepted (keyType: KeyType, key: string, password: string): Promise<boolean> {
+  return !!password && !!(await getSharedLinkToken(key, password, keyType))
 }
 
 /**

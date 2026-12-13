@@ -8,6 +8,20 @@ for the background.
 
 <a href="/cloudflare-video-cache.webp"><img src="./public/cloudflare-video-cache.webp" style="width:70%" alt="Cloudflare cache bypass rule for video paths"></a>
 
+## A config option has no effect
+
+IPP ignores a config key that it does not know, so a misspelled key, or one in the wrong group, leaves the option at
+its default. At startup IPP writes a warning to the container log for each such key, and names the closest key that
+it does know:
+
+```
+WARN Unknown config key "ipp.uploadURL" (did you mean "uploadUrl"?)
+WARN Old config key "ipp.showGalleryTitle" is now "ipp.gallery.showTitle" - see https://docs.ipp.nz/config/upgrading
+```
+
+Check the log with `docker logs immich-public-proxy`, and compare the key with the [config reference](/config/). Key
+names are case-sensitive. The upload service does the same for the keys under `ipp.upload`.
+
 ## "Download all" fails partway through
 
 If you use Cloudflare with a "cache everything" rule and large zip downloads stop with a browser error after a few

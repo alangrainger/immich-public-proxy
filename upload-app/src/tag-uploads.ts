@@ -108,18 +108,25 @@ async function immich<T> (apiKey: string, method: string, path: string, body?: u
 async function findUploads (apiKey: string, prefix: string): Promise<Asset[]> {
   const me = await immich<{ id: string }>(apiKey, 'GET', '/users/me')
   const found: Asset[] = []
-  let page: string | null = '1'
-  while (page) {
-    const reply: { assets: { items: Asset[], nextPage: string | null } } = await immich(apiKey, 'POST', '/search/metadata', {
+  /*
+    Immich 3.2 pages by cursor and deprecated the page number, which is all an
+    older Immich has. A reply with no `nextCursor` key is from an older one.
+    The first request names neither, which both read as the first page.
+  */
+  let position: { cursor?: string, page?: number } | undefined = {}
+  while (position) {
+    const reply: { assets: { items: Asset[], nextCursor?: string | null, nextPage?: string | null } } = await immich(apiKey, 'POST', '/search/metadata', {
       originalFileName: prefix,
-      page: Number(page),
-      size: SEARCH_PAGE_SIZE
+      size: SEARCH_PAGE_SIZE,
+      ...position
     })
     for (const asset of reply.assets.items) {
       if (asset.ownerId !== me.id || asset.isTrashed || asset.visibility === 'hidden') continue
       if (asset.originalFileName.startsWith(prefix)) found.push(asset)
     }
-    page = reply.assets.nextPage
+    const { nextCursor, nextPage } = reply.assets
+    if (nextCursor !== undefined) position = nextCursor ? { cursor: nextCursor } : undefined
+    else position = nextPage ? { page: Number(nextPage) } : undefined
   }
   return found
 }

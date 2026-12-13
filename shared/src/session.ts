@@ -2,10 +2,15 @@ import crypto from 'crypto'
 import cookieSession from 'cookie-session'
 import dayjs from 'dayjs'
 import { NextFunction, Request, Response } from 'express-serve-static-core'
+import { getNumericConfigOption } from './config/access'
 import { decrypt, encrypt } from './encrypt'
+import { asyncHandler } from './http'
 import { isKey } from './immich/client'
+import { passwordAccepted, slugLinksDisabled } from './immich/share'
+import { KeyType } from './types'
 import { log } from './utils/log'
 import { toString } from './utils/text'
+import { createWindowBudget } from './utils/windowBudget'
 
 // Extend the Request type with a `password` property
 declare module 'express-serve-static-core' {
@@ -110,21 +115,63 @@ export function copyUnlock (req: Request, fromKey: string, toKey: string) {
   fitSession(req.session)
 }
 
-/**
- * Receive an unlock request from the password page (`POST <basePath>/share/unlock`).
- * Only a share-shaped key and a string password are stored; anything else is
- * ignored, so a stray object never reaches the cookie or the Immich login.
- */
-export function unlockHandler (req: Request, res: Response) {
-  const { key, password } = req.body ?? {}
-  if (typeof key === 'string' && isKey(key) && typeof password === 'string') storeUnlock(req, key, password)
-  res.send()
-}
+/** The window that `ipp.unlockRateLimit` counts wrong passwords in. */
+export const UNLOCK_WINDOW_MS = 10 * 60_000
+
+/*
+  Wrong passwords per visitor address and share. The address is the reverse
+  proxy's unless `ipp.trustProxy` is set, and the limit then covers every
+  visitor of the share together, which is why the default of 50 leaves room
+  for the typos of a crowd. The key cap is high because an entry pushed out by
+  a flood of other keys gives its address a fresh window.
+*/
+const unlockLimit = createWindowBudget({
+  limit: () => getNumericConfigOption('ipp.unlockRateLimit', 50),
+  windowMs: UNLOCK_WINDOW_MS,
+  maxKeys: 20_000
+})
 
 /**
- * The visitor sent a password and Immich rejected it. Answer 401 and delete
- * the session entry, so the page doesn't keep saying "Invalid password". The
- * caller still renders the password page.
+ * Receive an unlock request from the password page (`POST <basePath>/share/unlock`).
+ * The password is checked against Immich here, and stored only when Immich
+ * accepts it. This is the one place a password can enter the cookie, so the
+ * limit on wrong passwords is here too: 401 for a wrong one, and 429 with
+ * `Retry-After` once an address has sent too many for one share.
+ *
+ * Only a share-shaped key and a string password get that far; anything else is
+ * ignored, so a stray object never reaches the cookie or the Immich login.
+ */
+export const unlockHandler = asyncHandler(async (req: Request, res: Response) => {
+  const { key, password, keyType: type } = req.body ?? {}
+  if (typeof key !== 'string' || !isKey(key) || typeof password !== 'string' || !password) {
+    res.send()
+    return
+  }
+  const keyType = type === KeyType.slug ? KeyType.slug : KeyType.key
+
+  // Taken before the check and given back on success, so parallel guesses cannot overshoot the limit
+  const attempt = unlockLimit(req.ip + ':' + key)
+  if (!attempt.ok) {
+    log('Refused an unlock for key ' + key + ': too many wrong passwords')
+    res.set('Retry-After', String(attempt.retryAfterSeconds))
+    res.status(429).send()
+    return
+  }
+  if (slugLinksDisabled(keyType) || !(await passwordAccepted(keyType, key, password))) {
+    log('Invalid password for key ' + key)
+    res.status(401).send()
+    return
+  }
+  attempt.release()
+  storeUnlock(req, key, password)
+  res.send()
+})
+
+/**
+ * The visitor's cookie holds a password that Immich now rejects, for example
+ * because the owner changed it. Answer 401 and delete the session entry, so
+ * the page doesn't keep saying "Invalid password". The caller still renders
+ * the password page.
  */
 export function invalidPasswordResponse (req: Request, res: Response, key: string) {
   log('Invalid password for key ' + key)

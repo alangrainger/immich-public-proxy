@@ -77,7 +77,8 @@ failure with a retry button instead. `0` turns the limit off. A request the serv
 size or type, does not count.
 
 The address is the one that connects to the service. Behind a reverse proxy every visitor has the proxy's address, so
-the limit covers each share as a whole.
+the limit covers each share as a whole. Set [`trustProxy`](/config/ipp-options#trustproxy) to count each visitor on
+their own.
 
 ## `byteBudget`
 
@@ -215,12 +216,16 @@ How long to wait for the notification URL to answer, in milliseconds.
 
 ## Shared options
 
-The service also reads two IPP options, with the same meaning:
+The service also reads four IPP options, with the same meaning:
 
 - [`allowSlugLinks`](/config/ipp-options#allowsluglinks). When `false`, the upload page is not served at `/s/<slug>`
   either.
 - [`customInvalidResponse`](/config/ipp-options#custominvalidresponse). The status code, redirect, `null` and `false`
   forms all apply. There is no `invalidRequestHandler.js` to replace in the upload image.
+- [`trustProxy`](/config/ipp-options#trustproxy). Count the reverse proxies in front of the upload container, which
+  can differ from the number in front of IPP.
+- [`unlockRateLimit`](/config/ipp-options#unlockratelimit). The service has its own password page and keeps its own
+  count of wrong passwords.
 
 `responseHeaders` is not read. Every response from the service other than its static assets carries
 `Cache-Control: no-store`, and none carries a CORS header.

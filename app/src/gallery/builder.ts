@@ -1,9 +1,5 @@
 import { AssetType, getConfigOption, getNumericConfigOption, renderPage, SharedLink, title, toString } from '@ipp/core'
-import {
-  getVideoContentType,
-  photoUrl,
-  videoUrl
-} from '../immich'
+import { photoUrl, videoUrl } from '../immich'
 import { Response } from 'express-serve-static-core'
 import { ImageSize } from '../types'
 import { canDownload, expiryDate, uploadHealthcheck, uploadLink } from '../share'
@@ -46,16 +42,16 @@ export async function gallery (res: Response, share: SharedLink, openItem?: numb
   const descriptionInSidebar = shareMetadataAllowed && !!getConfigOption('ipp.showMetadata.description.sidebar', false)
   const sidebarHasContent = shareMetadataAllowed && (descriptionInSidebar || metadataGroupActive('exif') || metadataGroupActive('location'))
 
-  const items: GalleryItem[] = await Promise.all(share.assets.map(async (asset, index): Promise<GalleryItem> => {
+  const items: GalleryItem[] = share.assets.map((asset, index): GalleryItem => {
     let videoData: string | undefined
     if (asset.type === AssetType.video) {
-      const source: { src: string, type?: string } = { src: videoUrl(share.key, asset.id) }
-      // Album "grid" videos defer the content-type probe (one upstream call
-      // per video) - a <source> with no type lets the browser fall back to
-      // the proxy's response Content-Type, keeping grid render O(buckets).
-      if (!asset.needsDetail) source.type = await getVideoContentType(asset)
+      /*
+        The <source> has no `type`. With one source there is nothing to choose
+        between, and Chrome skips a source it thinks it can't play from the
+        type alone: `video/quicktime` hid iPhone MOV files it plays fine.
+      */
       videoData = JSON.stringify({
-        source: [source],
+        source: [{ src: videoUrl(share.key, asset.id) }],
         attributes: {
           playsinline: 'playsinline',
           controls: 'controls'
@@ -106,7 +102,7 @@ export async function gallery (res: Response, share: SharedLink, openItem?: numb
       // client fetches them from `metaBase` the first time the item opens.
       needsDetail: asset.needsDetail || undefined
     }
-  }))
+  })
 
   // Album shares contain lazy items; expose the on-demand metadata route so
   // the client can fetch per-asset detail on lightbox open. Individual shares

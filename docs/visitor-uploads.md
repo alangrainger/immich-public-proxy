@@ -258,8 +258,8 @@ if not.
 ## Turn on uploads for a share
 
 In Immich, turn on **Allow public user to upload** for the shared link. The option is in the dialog that creates a
-link, and later under **Sharing > Shared links**, when you edit the link. The gallery for that share then shows an
-**Add photos** button in its header. A share with the option off shows no button, and the upload service refuses it.
+link, and later under **Sharing > Shared links**, when you edit the link. From Immich 4, a new shared link starts with
+the option off. The gallery for that share then shows an **Add photos** button in its header. A share with the option off shows no button, and the upload service refuses it.
 
 A password-protected share asks for its password again on the upload page. The upload service keeps its own unlock,
 separate from IPP's, and the password never passes between the two.

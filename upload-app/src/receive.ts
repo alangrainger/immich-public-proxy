@@ -1,13 +1,12 @@
 import { pipeline, Readable } from 'stream'
 import { Request, Response } from 'express-serve-static-core'
 import dayjs from 'dayjs'
-import { abortOnClose, KeyType, log, respondToInvalidRequest, SharedLink } from '@ipp/core'
+import { abortOnClose, createWindowBudget, KeyType, log, respondToInvalidRequest, SharedLink } from '@ipp/core'
 import { askName, byteBudget, fieldSeparator, filenamePrefix, maxFileSize, rateLimit } from './config'
 import { uploaderSlug, uploadFilename } from './filename'
 import { ForwardResult, forwardUpload, IncomingUpload } from './forward'
 import { authoriseUpload, UploadPermit } from './gate'
 import { createIdleTimeoutStream, IdleTimeoutError } from './idleTimeoutStream'
-import { createWindowBudget } from './limits'
 import { buildNotification, sendNotification } from './notify'
 import { formatSize, isUploadableName, isUploadableType } from './shared/upload'
 
@@ -79,7 +78,7 @@ export type Admit = (req: Request, res: Response, link: SharedLink, keyType: Key
  * upload has been answered when this returns undefined.
  */
 export function createUploadAdmission (): Admit {
-  // Keyed on address and share; behind a reverse proxy every visitor has the proxy's address
+  // Keyed on address and share. The address is the reverse proxy's unless `ipp.trustProxy` is set.
   const rate = createWindowBudget({ limit: rateLimit(), windowMs: 60_000 })
   const budget = createWindowBudget({ limit: byteBudget(), windowMs: 60 * 60_000 })
   const maxBytes = maxFileSize()
