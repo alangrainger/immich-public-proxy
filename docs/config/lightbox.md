@@ -58,6 +58,8 @@ When a share's **"Show metadata"** toggle in Immich is off, Immich still reports
 
 Open the 360 viewer straight away when a panorama slide is shown, instead of waiting for the 360 button. The viewer covers the photo, so a visitor then moves to the next photo with the viewer's own buttons or the arrow keys, not with a swipe. Only takes effect when [`panorama`](#panorama) is on.
 
+A share of a single panorama opens the viewer straight away whatever this setting says, as there is no next photo to swipe to.
+
 ## `options`
 
 **Type:** `object`

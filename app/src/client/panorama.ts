@@ -1,7 +1,8 @@
 // 360 viewer for equirectangular panoramas: a toolbar button on panorama slides
-// (and, with ipp.lightbox.panoramaAutoOpen, an automatic open) that covers the
-// lightbox with a Pannellum view. The view adds a spin-speed button, a
-// little-planet mode (planet.ts), previous / next, download and a clean view.
+// (and, with ipp.lightbox.panoramaAutoOpen or on a share of one photo, an
+// automatic open) that covers the lightbox with a Pannellum view. The view adds
+// a spin-speed button, a little-planet mode (planet.ts), previous / next,
+// download and a clean view.
 // Pannellum is vendored and loaded on first use, so galleries without a
 // panorama never fetch it.
 
@@ -13,6 +14,7 @@ import {
   ICON_DOWNLOAD,
   ICON_EYE,
   ICON_EYE_OFF,
+  ICON_GLOBE,
   ICON_PLANET,
   ICON_SPIN
 } from './icons.js'
@@ -286,8 +288,8 @@ function open (pswp: PswpInstance, item: GalleryItem): void {
 
 /**
  * Register the 360 toolbar button. It hides itself on slides that are not
- * panoramas. With `ipp.lightbox.panoramaAutoOpen` the viewer also opens by
- * itself when a panorama slide is shown, including after a lazy album item's
+ * panoramas. With `ipp.lightbox.panoramaAutoOpen`, or on a share of one
+ * photo, the viewer also opens by itself when a panorama slide is shown, including after a lazy album item's
  * detail arrives. Closing the viewer keeps it closed for that slide until the
  * visitor moves on and comes back.
  */
@@ -296,16 +298,19 @@ export function registerPanorama (lightbox: LightboxInstance): void {
   lightbox.on('uiRegister', () => {
     lightbox.pswp.ui.registerElement({
       name: 'panorama-button',
-      order: 5,
+      order: 7, // After the preloader, which pushes it to the right
       isButton: true,
-      html: '<span class="ipp-panorama__label">360</span>',
+      html: ICON_GLOBE + '<span class="ipp-panorama__label">360</span>',
       onInit: (el: HTMLElement, pswp: PswpInstance) => {
         const update = () => {
           const item = state.items[pswp.currIndex]
           el.hidden = !item?.panorama
           el.setAttribute('aria-label', '360 view')
           el.setAttribute('title', '360 view')
-          if (item?.panorama && item !== dismissed && state.lightboxConfig.panoramaAutoOpen) open(pswp, item)
+          // A share of one photo has no next slide for a swipe to reach, so
+          // the viewer opens there whatever `panoramaAutoOpen` says
+          const autoOpen = state.lightboxConfig.panoramaAutoOpen || state.items.length === 1
+          if (item?.panorama && item !== dismissed && autoOpen) open(pswp, item)
         }
         el.addEventListener('click', () => {
           const item = state.items[pswp.currIndex]

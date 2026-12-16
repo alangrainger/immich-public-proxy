@@ -269,12 +269,27 @@ html.pswp-no-arrows .pswp__button--arrow {
 .ipp-panorama__btn--on:focus-visible {
   background: rgba(255, 255, 255, 0.85);
 }
+/* The toolbar button that opens the viewer: a pill with a globe and "360" */
+.pswp__top-bar .pswp__button.pswp__button--panorama-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 14px 0 11px;
+  border-radius: 22px;
+  color: var(--pswp-icon-color);
+}
+/* `display: flex` above outranks the browser's own rule for `hidden` */
+.pswp__top-bar .pswp__button.pswp__button--panorama-button[hidden] {
+  display: none;
+}
+.pswp__top-bar .pswp__button--panorama-button .pswp__icn {
+  position: static;
+  flex: none;
+  transform: none;
+}
 .ipp-panorama__label {
-  display: block;
-  color: #fff;
-  font: 700 14px sans-serif;
-  line-height: 60px;
-  text-align: center;
+  font: 600 14px var(--font-sans, sans-serif);
 }
 .ipp-panorama--clean .pnlm-controls-container,
 .ipp-panorama--clean .pnlm-title-box,
