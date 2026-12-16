@@ -50,6 +50,8 @@ Automatically play videos when their slide opens or becomes active. If the brows
 
 Offer a 360 viewer for equirectangular panoramas, as detected by Immich. A 360 button appears in the lightbox toolbar on those photos. The viewer loads the full-size image when [`maxZoomQuality`](/config/ipp-options#maxzoomquality) is `fullsize` and the share allows downloads, and the preview otherwise. Visitors can switch it to a little-planet view.
 
+When a share's **"Show metadata"** toggle in Immich is off, Immich still reports which photos are panoramas for an album share, but not for a share of selected photos. Panoramas in such a share show as flat images with no 360 button.
+
 ## `panoramaAutoOpen`
 
 **Type:** `bool` · **Default:** `false`

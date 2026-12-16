@@ -78,6 +78,8 @@ Grouping uses the date each photo was taken, and the headers use the same format
 
 Show a gallery page for a share that contains a single image, instead of opening the image file directly.
 
+A single 360 panorama always gets a gallery page, so it opens in the [360 viewer](/config/lightbox#panorama) rather than as a flat, stretched image. This needs Immich to report the photo as a panorama, which it does not do when the share's **"Show metadata"** toggle is off.
+
 ## `singleVideo`
 
 **Type:** `bool` · **Default:** `true`

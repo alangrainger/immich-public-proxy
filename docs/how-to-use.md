@@ -32,8 +32,9 @@ The settings on the shared link in Immich are respected:
 ## What visitors see
 
 - A share containing a single image opens the image file directly, so you can embed the link anywhere you would a
-  normal image. Set [`gallery.singleImage`](/config/gallery#singleimage) to show a gallery page instead. A single video
-  opens a gallery page by default ([`gallery.singleVideo`](/config/gallery#singlevideo)).
+  normal image. Set [`gallery.singleImage`](/config/gallery#singleimage) to show a gallery page instead. A single 360
+  panorama opens a gallery page with the [360 viewer](/config/lightbox#panorama). A single video opens a gallery page
+  by default ([`gallery.singleVideo`](/config/gallery#singlevideo)).
 - Everything else opens as a gallery styled to match Immich, in light or dark mode following the visitor's system
   preference, with a lightbox for viewing each photo or video.
 - Very large shares stay smooth, however many photos they contain.
