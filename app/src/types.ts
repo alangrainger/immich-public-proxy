@@ -28,6 +28,9 @@ export interface TimelineBucketAssets {
   // Motion photo (Live Photo) clip id; null for ordinary assets.
   livePhotoVideoId: (string | null)[];
   visibility: AssetVisibility[];
+  // Immich selects this even when the share hides metadata, so it is the only
+  // way a 360 photo is detected on such a share. Older Immich may omit it.
+  projectionType?: (string | null)[];
 }
 
 export enum ImageSize {

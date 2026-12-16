@@ -57,7 +57,9 @@ const bucketResponse = {
   fileCreatedAt: ['2026-06-03T00:00:00.000Z', '2026-06-02T00:00:00.000Z', '2026-06-01T00:00:00.000Z'],
   localOffsetHours: [5.5, -8, 0],
   // Index 0 is a motion photo; the others are ordinary assets.
-  livePhotoVideoId: [MOTION_CLIP_ID, null, null]
+  livePhotoVideoId: [MOTION_CLIP_ID, null, null],
+  // Index 0 is a 360 photo.
+  projectionType: ['EQUIRECTANGULAR', null, null]
 }
 
 function routeFetch (sharedLink: unknown) {
@@ -181,6 +183,16 @@ describe('album timeline enumeration (Immich 3.0)', () => {
     expect(assets[0].livePhotoVideoId).toBe(MOTION_CLIP_ID)
     // null in the columnar response becomes undefined, as with thumbhash
     expect(assets[1].livePhotoVideoId).toBeUndefined()
+  })
+
+  it('carries the projection type through from the bucket', async () => {
+    // Immich sends projectionType in the bucket even when the share hides
+    // metadata, so album shares can still offer the 360 viewer.
+    vi.stubGlobal('fetch', routeFetch({ ...sharedLinkResponse(), showMetadata: false }))
+    const result = await getShareByKey(uniqueKey(), undefined, KeyType.key)
+    const assets = result.link!.assets
+    expect(assets[0].exifInfo).toEqual({ projectionType: 'EQUIRECTANGULAR' })
+    expect(assets[1].exifInfo).toBeUndefined()
   })
 
   it('synthesises localDateTime from fileCreatedAt + localOffsetHours', async () => {
