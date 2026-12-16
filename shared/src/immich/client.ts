@@ -55,12 +55,11 @@ export function isId (id: string) {
 }
 
 /**
- * Check if a provided key matches the Immich shared-link key format.
- * It appears that the key is always 67 chars long, but since I don't know that this
- * will always be the case, I've left it open-ended.
+ * Check if a provided key or slug is one Immich could have issued.
+ * A key matches the Immich shared-link key format.
  */
-export function isKey (key: string) {
-  return !!key.match(/^[\w-]+$/)
+export function isKey (key: string, keyType: KeyType = KeyType.key) {
+  return keyType === KeyType.slug ? key.length > 0 : /^[\w-]+$/.test(key)
 }
 
 /**

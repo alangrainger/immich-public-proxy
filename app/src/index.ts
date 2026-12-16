@@ -118,7 +118,7 @@ async function resolveShare (req: Request, keyType: KeyType): Promise<ShareResol
   if (slugLinksDisabled(keyType)) {
     return { ok: false, status: 404, reason: 'Slug links are disabled in config.json' }
   }
-  if (!isKey(req.params.key)) {
+  if (!isKey(req.params.key, keyType)) {
     return { ok: false, status: 404, reason: 'Invalid key for ' + req.path }
   }
   // The password is provided from the encrypted session cookie (if set) by

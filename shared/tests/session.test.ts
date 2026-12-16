@@ -56,7 +56,15 @@ describe('unlockHandler', () => {
     expect(passwordAccepted).toHaveBeenCalledWith('slug', 'my-slug', 'hunter2')
   })
 
+  it('checks a slug with any characters, as Immich allows them', async () => {
+    const res = await unlock({ key: 'new zealand 字😀', keyType: 'slug', password: 'hunter2' })
+    expect(res.headers.get('set-cookie')).toContain('test-session=')
+    expect(passwordAccepted).toHaveBeenCalledWith('slug', 'new zealand 字😀', 'hunter2')
+  })
+
   it('never sends a malformed body to Immich', async () => {
+    await unlock({ key: 'new zealand', password: 'hunter2' })
+    await unlock({ key: '', keyType: 'slug', password: 'hunter2' })
     await unlock({ key: '../../etc', password: 'hunter2' })
     await unlock({ key: 'abc', password: { nested: true } })
     await unlock({ key: 'abc', password: '' })
@@ -280,6 +288,12 @@ describe('session size', () => {
     expect(await send('/share/' + shareKey(19))).toBe('password-19')
     expect(await send('/share/' + shareKey(15))).toBe('password-15')
     expect(await send('/share/' + shareKey(0))).toBe('')
+  })
+
+  it('counts the bytes of a slug, not its characters', async () => {
+    const slug = (n: number) => n + '-' + '字'.repeat(100)
+    for (let n = 0; n < 20; n++) await send('/share/unlock', { key: slug(n), keyType: 'slug', password: 'password-' + n })
+    expect(await send('/share/' + encodeURIComponent(slug(19)))).toBe('password-19')
   })
 
   it('drops expired unlocks when storing a new one', async () => {

@@ -69,7 +69,7 @@ function liveUnlock (entry: { iv?: unknown, cr?: unknown } | undefined): Unlock 
 }
 
 // cookie-session base64-encodes the session, so this keeps the cookie under browsers' 4096 bytes
-const MAX_SESSION_JSON = 2900
+const MAX_SESSION_BYTES = 2900
 
 /**
  * Drop expired unlocks, then the oldest ones, until the cookie fits. A browser
@@ -81,7 +81,7 @@ function fitSession (session: NonNullable<Request['session']>) {
     if (!liveUnlock(session[key])) delete session[key]
   }
   for (const key of Object.keys(session)) {
-    if (JSON.stringify(session).length <= MAX_SESSION_JSON) return
+    if (Buffer.byteLength(JSON.stringify(session)) <= MAX_SESSION_BYTES) return
     delete session[key]
   }
 }
@@ -143,14 +143,14 @@ const unlockLimit = createWindowBudget({
  */
 export const unlockHandler = asyncHandler(async (req: Request, res: Response) => {
   const { key, password, keyType: type } = req.body ?? {}
-  if (typeof key !== 'string' || !isKey(key) || typeof password !== 'string' || !password) {
+  const keyType = type === KeyType.slug ? KeyType.slug : KeyType.key
+  if (typeof key !== 'string' || !isKey(key, keyType) || typeof password !== 'string' || !password) {
     res.send()
     return
   }
-  const keyType = type === KeyType.slug ? KeyType.slug : KeyType.key
 
   // Taken before the check and given back on success, so parallel guesses cannot overshoot the limit
-  const attempt = unlockLimit(req.ip + ':' + key)
+  const attempt = unlockLimit(JSON.stringify([req.ip, key]))
   if (!attempt.ok) {
     log('Refused an unlock for key ' + key + ': too many wrong passwords')
     res.set('Retry-After', String(attempt.retryAfterSeconds))

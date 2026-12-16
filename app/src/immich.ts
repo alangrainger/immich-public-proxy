@@ -80,7 +80,7 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
   addResponseHeaders(res)
 
   // Check that the key is a valid format
-  if (!isKey(req.key)) {
+  if (!isKey(req.key, req.keyType)) {
     respondToInvalidRequest(res, 404, 'Wrong key format ' + req.key)
     return
   }
@@ -103,10 +103,8 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
 
   // Password required - show the visitor the password page
   if (sharedLinkRes.passwordRequired) {
-    // `req.key` is already sanitised at this point, but it never hurts to be explicit
-    const shareKey = req.key.replace(/[^\w-]/g, '')
     res.send(renderPage(h(Password, {
-      shareKey,
+      shareKey: req.key,
       keyType: req.keyType || KeyType.key,
       notifyInvalidPassword: !!req.password
     })))
@@ -162,7 +160,8 @@ export async function handleShareRequest (req: IncomingShareRequest, res: Respon
  * cache immediately so a transient Immich blip doesn't poison the cache.
  */
 export function getShareByKey (key: string, password?: string, keyType: KeyType = KeyType.key): Promise<SharedLinkResult> {
-  const cacheKey = `${keyType}:${key}:${password ?? ''}`
+  // JSON, as a slug can contain a colon
+  const cacheKey = JSON.stringify([keyType, key, password ?? ''])
   // A `{ valid: false }` result is a truthy object, so the default eviction
   // rule wouldn't drop it - key off `.valid` explicitly.
   return cachedPromise(shareCache, cacheKey, () => fetchShareByKey(key, password, keyType), (result) => !!result?.valid)

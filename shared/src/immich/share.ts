@@ -132,7 +132,8 @@ export async function passwordAccepted (keyType: KeyType, key: string, password:
  * argument.
  */
 function getSharedLinkToken (key: string, password: string, keyType: KeyType): Promise<string | null> {
-  const cacheKey = `${keyType}:${key}:${password}`
+  // JSON, as a slug can contain a colon
+  const cacheKey = JSON.stringify([keyType, key, password])
   // Default eviction (falsy is invalid) drops a null/empty token, so a failed
   // login is never cached.
   return cachedPromise(tokenCache, cacheKey, () => sharedLinkLogin(key, password, keyType))

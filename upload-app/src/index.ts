@@ -127,7 +127,7 @@ type ShareResolution =
 async function resolveShare (req: Request): Promise<ShareResolution> {
   const keyType = getKeyTypeFromShare(req.params.shareType)
   if (slugLinksDisabled(keyType)) return { ok: false, reason: 'Slug links are disabled in config.json' }
-  if (!isKey(req.params.key)) return { ok: false, reason: 'Invalid key for ' + req.path }
+  if (!isKey(req.params.key, keyType)) return { ok: false, reason: 'Invalid key for ' + req.path }
   const share = await getShare(req.params.key, keyType, req.password)
   if (!share.valid) return { ok: false, reason: 'Invalid share link' }
   if (share.passwordRequired || !share.link) return { ok: false, reason: 'Password required', passwordRequired: true }
