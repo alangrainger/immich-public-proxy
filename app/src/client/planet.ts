@@ -1,6 +1,6 @@
 // Little-planet view for a 360 photo: the equirectangular image drawn through a
-// stereographic projection looking straight down, in a WebGL2 shader. Pannellum
-// has no such projection. Drag to spin, drag up / down, wheel or pinch to zoom.
+// stereographic projection looking straight down, in this file's own WebGL2
+// shader. Drag to spin, drag up / down, wheel or pinch to zoom.
 
 const VERTEX = '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0,1);}'
 
@@ -36,8 +36,8 @@ export interface Planet {
 /**
  * `urls` are tried in order until one loads (full size, then the preview).
  * Returns null when the browser has no WebGL2. `speed` is read every frame and
- * is in degrees per second (negative turns the other way); `idleMs` is how long
- * the view waits after the last touch before it resumes spinning.
+ * is in degrees per second; `idleMs` is how long the view waits after the last
+ * touch before it resumes spinning.
  */
 export function createPlanet (canvas: HTMLCanvasElement, urls: string[], speed: () => number, idleMs: number): Planet | null {
   const gl = canvas.getContext('webgl2')
@@ -100,7 +100,7 @@ export function createPlanet (canvas: HTMLCanvasElement, urls: string[], speed: 
     if (!visible) return
     const dt = (now - last) / 1000
     last = now
-    if (!pointers.size && speed() && Date.now() - lastInput > idleMs) yaw -= speed() * Math.PI / 180 * dt
+    if (!pointers.size && speed() && Date.now() - lastInput > idleMs) yaw += speed() * Math.PI / 180 * dt
     const ratio = Math.min(window.devicePixelRatio || 1, 2)
     const w = Math.floor(canvas.clientWidth * ratio)
     const h = Math.floor(canvas.clientHeight * ratio)

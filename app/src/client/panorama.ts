@@ -1,42 +1,35 @@
-// 360 viewer for equirectangular panoramas: a toolbar button on panorama slides
-// (and, with ipp.lightbox.panoramaAutoOpen or on a share of one photo, an
-// automatic open) that covers the lightbox with a Pannellum view. The view adds
-// a spin-speed button, a little-planet mode (planet.ts), previous / next,
-// download and a clean view.
-// Pannellum is vendored and loaded on first use, so galleries without a
-// panorama never fetch it.
+// 360 view for equirectangular panoramas, as in Immich: a panorama slide shows
+// a Photo Sphere Viewer in place of its flat image. A drag turns the view, so
+// the previous / next arrows (and the arrow keys) are the way to another photo.
+// Two toolbar buttons show on these slides: spin speed and the little-planet
+// view (planet.ts).
+// Photo Sphere Viewer is vendored with three.js as one bundle (see
+// app/scripts/vendor-panorama.mjs) and loaded when the first panorama slide
+// opens, so galleries without a panorama never fetch it.
 
 import { state } from './state.js'
-import {
-  ICON_CHEVRON_LEFT,
-  ICON_CHEVRON_RIGHT,
-  ICON_CLOSE,
-  ICON_DOWNLOAD,
-  ICON_EYE,
-  ICON_EYE_OFF,
-  ICON_GLOBE,
-  ICON_PLANET,
-  ICON_SPIN
-} from './icons.js'
+import { ICON_PLANET, ICON_SPIN } from './icons.js'
 import { createPlanet, Planet } from './planet.js'
+import type { Viewer } from '@photo-sphere-viewer/core'
 import type { GalleryItem } from '../shared/types.js'
 
-interface PannellumViewer {
-  destroy: () => void
-  stopOrientation: () => void
-  resize: () => void
-  startAutoRotate: (speed: number, pitch?: number) => void
-  stopAutoRotate: () => void
-  getPitch: () => number
-  getConfig: () => { autoRotate?: number | false }
-  on: (event: string, cb: () => void) => void
+type Padding = Record<'top' | 'bottom' | 'left' | 'right', number>
+
+// Just enough of PhotoSwipe's surface for this file; its types are not bundled
+interface PswpSlide {
+  index: number
+  isActive: boolean
+  data: unknown
+  // The `.pswp__item` that holds the slide: the size of the lightbox, and moved by a slide change
+  holderElement: HTMLElement | null
 }
 
 interface PswpInstance {
   currIndex: number
+  currSlide?: PswpSlide
   element: HTMLElement
-  next: () => void
-  prev: () => void
+  viewportSize: { x: number, y: number }
+  options: { paddingFn?: (viewportSize: { x: number, y: number }, data: unknown, index: number) => Padding }
   on: (event: string, cb: () => void) => void
   ui: { registerElement: (config: Record<string, unknown>) => void }
 }
@@ -44,285 +37,283 @@ interface PswpInstance {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type LightboxInstance = any
 
-const pannellumGlobal = () => (window as unknown as {
-  pannellum: { viewer: (el: HTMLElement, config: Record<string, unknown>) => PannellumViewer }
-}).pannellum
+/** The viewer on the current slide. Only one exists at a time. */
+interface View {
+  slide: PswpSlide
+  planetShown: boolean
+  togglePlanet: () => void
+  /** Spin again now, with no wait for the idle time. */
+  resumeSpin: () => void
+  /** Fit the viewer to the slide area, which a docked sidebar makes narrower. */
+  place: () => void
+  destroy: () => void
+}
 
-// Degrees per second, negative turns left like Pannellum's own auto-rotate
-const SPIN_LEVELS: Array<[string, number]> = [['Off', 0], ['Slow', -2], ['Medium', -6], ['Fast', -14]]
-// Pannellum stops spinning on touch; the view resumes after this long without input
+// Set on the PhotoSwipe element while a 360 view is up, so CSS can show the arrows
+const PANORAMA_CLASS = 'pswp--panorama'
+// Degrees per second
+const SPIN_LEVELS: Array<[string, number]> = [['Off', 0], ['Slow', 2], ['Medium', 6], ['Fast', 14]]
+// The view resumes its spin after this long without input
 const IDLE_MS = 4000
 
+// Sticky across slides and reopens of the lightbox
 let spinLevel = 1
-let loading: Promise<void> | null = null
-let openView: { close: (dismiss: boolean) => void } | null = null
-// The panorama the visitor closed the viewer on, so auto-open leaves it alone
-let dismissed: GalleryItem | undefined
+// Set when the browser turns out to have no WebGL2, which the planet view needs
+let planetUnsupported = false
+let view: View | null = null
+let loading: Promise<typeof Viewer> | null = null
+// The toolbar buttons of the open lightbox, re-rendered when the view changes
+let buttonRefreshers: Array<() => void> = []
+
+const spinSpeed = () => SPIN_LEVELS[spinLevel][1]
+const refreshButtons = () => buttonRefreshers.forEach(refresh => refresh())
 
 /*
-  Relative to this file's URL (`/share/static/<version>/js/client/`), so
-  Pannellum loads from the same versioned path as the rest of the client and
-  a release never mixes with a cached copy of an older one.
+  Relative to this file's URL (`/share/static/<version>/js/client/`), so the
+  viewer loads from the same versioned path as the rest of the client and a
+  release never mixes with a cached copy of an older one.
 */
-const pannellumUrl = (file: string) => new URL('../../pannellum/' + file, import.meta.url).href
+const vendorUrl = (file: string) => new URL('../../photo-sphere-viewer/' + file, import.meta.url).href
 
-function loadPannellum (): Promise<void> {
+/** Load the viewer bundle and its stylesheet, once. A failed load is tried again on the next panorama slide. */
+function loadViewer (): Promise<typeof Viewer> {
   if (!loading) {
-    loading = new Promise((resolve, reject) => {
-      const css = document.createElement('link')
-      css.rel = 'stylesheet'
-      css.href = pannellumUrl('pannellum.css')
-      document.head.appendChild(css)
-      const script = document.createElement('script')
-      script.src = pannellumUrl('pannellum.js')
-      script.onload = () => resolve()
-      script.onerror = () => {
-        loading = null
-        reject(new Error('Pannellum failed to load'))
-      }
-      document.head.appendChild(script)
+    const css = document.createElement('link')
+    css.rel = 'stylesheet'
+    css.href = vendorUrl('photo-sphere-viewer.css')
+    // The viewer checks for its stylesheet when it starts, so wait for it
+    const styled = new Promise<void>((resolve, reject) => {
+      css.onload = () => resolve()
+      css.onerror = () => reject(new Error('The 360 viewer stylesheet failed to load'))
+    })
+    document.head.appendChild(css)
+    loading = Promise.all([import(vendorUrl('photo-sphere-viewer.esm.js')), styled]).then(([module]) => module.Viewer)
+    loading.catch(() => {
+      css.remove()
+      loading = null
     })
   }
   return loading
 }
 
-function element<K extends keyof HTMLElementTagNameMap> (tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+function element<K extends keyof HTMLElementTagNameMap> (tag: K, className: string): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag)
   el.className = className
-  if (text) el.textContent = text
   return el
 }
 
-/** Give a toolbar control its tooltip and its accessible name. An icon alone has neither. */
-function describe (control: HTMLElement, label: string): void {
-  control.title = label
-  control.setAttribute('aria-label', label)
+/** Take the 360 view down. With a `slide`, only when the view is on that slide. */
+function unmount (slide?: PswpSlide): void {
+  if (!view || (slide && view.slide !== slide)) return
+  view.destroy()
+  view = null
+  refreshButtons()
 }
 
-/**
- * An icon control for the viewer's toolbar. `icon` is one of the fixed SVG
- * strings in icons.ts, never text from a share.
- */
-function toolControl<K extends 'button' | 'a'> (tag: K, icon: string, label: string): HTMLElementTagNameMap[K] {
-  const control = element(tag, 'ipp-panorama__btn')
-  if (control instanceof HTMLButtonElement) control.type = 'button'
-  control.innerHTML = icon
-  describe(control, label)
-  return control
-}
+/** Put a 360 view on `slide` when it is the current slide and its photo is a panorama. */
+function mount (pswp: PswpInstance, slide: PswpSlide): void {
+  const item: GalleryItem | undefined = state.items[slide.index]
+  const holder = slide.holderElement
+  if (!item?.panorama || !slide.isActive || !holder || view?.slide === slide) return
+  unmount()
 
-// stopOrientation first: destroy() leaves the gyroscope's window listener behind
-function destroyViewer (viewer: PannellumViewer | null): void {
-  viewer?.stopOrientation()
-  viewer?.destroy()
-}
-
-function open (pswp: PswpInstance, item: GalleryItem): void {
-  if (openView) return
-
-  const previousFocus = document.activeElement
   const root = element('div', 'ipp-panorama')
-  root.setAttribute('role', 'dialog')
-  root.setAttribute('aria-label', '360 view')
-  const view = element('div', 'ipp-panorama__view')
+  const sphere = element('div', 'ipp-panorama__view')
   const canvas = element('canvas', 'ipp-panorama__planet')
-  const tools = element('div', 'ipp-panorama__tools')
-  const prev = toolControl('button', ICON_CHEVRON_LEFT, 'Previous photo')
-  const next = toolControl('button', ICON_CHEVRON_RIGHT, 'Next photo')
-  const spin = toolControl('button', ICON_SPIN, 'Spin speed')
-  // The speed is the one state an icon can't show, so this button keeps a word
-  const spinSpeed = element('span', 'ipp-panorama__speed')
-  spin.append(spinSpeed)
-  const planetButton = toolControl('button', ICON_PLANET, 'Little planet view')
-  const hide = toolControl('button', ICON_EYE_OFF, 'Hide the controls')
-  const close = toolControl('button', ICON_CLOSE, 'Close the 360 view')
-  hide.classList.add('ipp-panorama__keep')
-  prev.hidden = pswp.currIndex <= 0
-  next.hidden = pswp.currIndex >= state.items.length - 1
-  tools.append(prev, next, spin)
-  tools.append(planetButton)
-  if (state.lightboxConfig.showDownload && item.downloadUrl) {
-    const download = toolControl('a', ICON_DOWNLOAD, 'Download')
-    download.href = item.downloadUrl
-    download.download = item.downloadFilename
-    tools.append(download)
+  root.append(sphere, canvas)
+  // PhotoSwipe must not see these, or it swipes and zooms the flat image under the view
+  for (const type of ['pointerdown', 'mousedown', 'touchstart', 'wheel']) {
+    root.addEventListener(type, e => e.stopPropagation())
   }
-  tools.append(hide, close)
-  root.append(view, canvas, tools)
-  // Inside PhotoSwipe's dialog, so its focus trap lets the controls take focus and the lightbox's fullscreen includes it
-  pswp.element.appendChild(root)
-  const focusClose = () => { if (root.isConnected) close.focus() }
-  focusClose()
-  // PhotoSwipe puts focus back on its own element when its opening animation ends
-  pswp.on('openingAnimationEnd', focusClose)
+  holder.appendChild(root)
+  pswp.element.classList.add(PANORAMA_CLASS)
 
-  const speed = () => SPIN_LEVELS[spinLevel][1]
-  const labelSpin = () => {
-    spinSpeed.textContent = SPIN_LEVELS[spinLevel][0]
-    describe(spin, 'Spin speed: ' + SPIN_LEVELS[spinLevel][0])
-  }
-  labelSpin()
-
-  let pano: PannellumViewer | null = null
+  let viewer: Viewer | null = null
   let planet: Planet | null = null
-  let planetShown = false
+  let ready = false
+  let destroyed = false
   let pointerDown = false
-  let lastInput = Date.now()
-  let timer = 0
-  let closed = false
+  let lastInput = 0
+  let lastFrame = 0
+  let frameRequest = 0
 
-  const url = item.fullUrl || item.previewUrl
-  const start = (panorama: string) => {
-    const config: Record<string, unknown> = {
-      type: 'equirectangular',
-      panorama,
-      autoLoad: true,
-      hfov: 100,
-      minHfov: 30,
-      maxHfov: 120,
-      orientationOnByDefault: false,
-      showFullscreenCtrl: false
-    }
-    if (panorama !== item.previewUrl) config.preview = item.previewUrl
-    if (speed()) config.autoRotate = speed()
-    pano = pannellumGlobal().viewer(view, config)
-    // The full-size image can be refused (e.g. share download off); the preview always loads
-    pano.on('error', () => {
-      if (closed || panorama === item.previewUrl) return
-      destroyViewer(pano)
-      start(item.previewUrl)
-    })
+  const onInput = () => { lastInput = Date.now() }
+  const onPointerDown = () => {
+    pointerDown = true
+    onInput()
   }
+  // On the window: a drag can end outside the view. Every other release on
+  // the page lands here too, such as a click on a toolbar button, and that is
+  // not input to the view.
+  const onPointerUp = () => {
+    if (!pointerDown) return
+    pointerDown = false
+    onInput()
+  }
+  root.addEventListener('pointerdown', onPointerDown)
+  root.addEventListener('wheel', onInput)
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
 
-  const finish = (dismiss: boolean) => {
-    if (openView?.close !== finish) return
-    closed = true
-    window.clearInterval(timer)
-    window.removeEventListener('keydown', onKey, true)
-    planet?.destroy()
-    destroyViewer(pano)
-    root.remove()
-    openView = null
-    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus()
-    if (dismiss) dismissed = item
-  }
-  const step = (go: () => void) => {
-    finish(true)
-    go()
-  }
-  // Capture phase, so PhotoSwipe's own Escape and arrow handling does not also fire
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Tab') {
-      const controls = [...root.querySelectorAll<HTMLElement>('button, a[href]')].filter(el => el.offsetParent)
-      const edge = e.shiftKey ? controls[0] : controls[controls.length - 1]
-      if (controls.length && document.activeElement === edge) {
-        e.preventDefault()
-        controls[e.shiftKey ? controls.length - 1 : 0].focus()
-      }
-      return
-    }
-    if (e.key !== 'Escape' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-    e.preventDefault()
-    e.stopImmediatePropagation()
-    if (e.key === 'Escape') finish(true)
-    else if (e.key === 'ArrowLeft' && !prev.hidden) step(() => pswp.prev())
-    else if (e.key === 'ArrowRight' && !next.hidden) step(() => pswp.next())
+  const spin = (now: number) => {
+    frameRequest = requestAnimationFrame(spin)
+    // A background tab pauses the frames; the cap stops a jump on return
+    const seconds = Math.min((now - lastFrame) / 1000, 0.1)
+    lastFrame = now
+    if (!viewer || !ready || current.planetShown || pointerDown || !spinSpeed()) return
+    if (Date.now() - lastInput < IDLE_MS) return
+    const { yaw, pitch } = viewer.getPosition()
+    viewer.rotate({ yaw: yaw + spinSpeed() * Math.PI / 180 * seconds, pitch })
   }
 
-  openView = { close: finish }
-  window.addEventListener('keydown', onKey, true)
-  pswp.on('close', () => finish(false))
+  // The full-size image can be refused (e.g. share download off); the preview always loads
+  const sources = item.fullUrl && item.fullUrl !== item.previewUrl ? [item.fullUrl, item.previewUrl] : [item.previewUrl]
+  const load = (active: Viewer, index: number): Promise<unknown> => active.setPanorama(sources[index]).catch(err => {
+    if (destroyed || index + 1 >= sources.length) throw err
+    return load(active, index + 1)
+  })
 
-  for (const type of ['pointerdown', 'pointerup', 'wheel', 'touchstart', 'touchend']) {
-    root.addEventListener(type, () => { lastInput = Date.now() })
-  }
-  root.addEventListener('pointerdown', () => { pointerDown = true })
-  root.addEventListener('pointerup', () => { pointerDown = false })
-  root.addEventListener('pointercancel', () => { pointerDown = false })
-
-  prev.onclick = () => step(() => pswp.prev())
-  next.onclick = () => step(() => pswp.next())
-  close.onclick = () => finish(true)
-  hide.onclick = () => {
-    const clean = root.classList.toggle('ipp-panorama--clean')
-    hide.innerHTML = clean ? ICON_EYE : ICON_EYE_OFF
-    describe(hide, clean ? 'Show the controls' : 'Hide the controls')
-  }
-  spin.onclick = () => {
-    spinLevel = (spinLevel + 1) % SPIN_LEVELS.length
-    labelSpin()
-    if (planetShown || !pano) return
-    if (speed()) pano.startAutoRotate(speed(), pano.getPitch())
-    else pano.stopAutoRotate()
-  }
-  planetButton.onclick = () => {
-    if (!planetShown && !planet) {
-      planet = createPlanet(canvas, url === item.previewUrl ? [url] : [url, item.previewUrl], speed, IDLE_MS)
+  const current: View = {
+    slide,
+    planetShown: false,
+    togglePlanet () {
       if (!planet) {
-        planetButton.hidden = true
-        return
+        planet = createPlanet(canvas, sources, spinSpeed, IDLE_MS)
+        if (!planet) {
+          planetUnsupported = true
+          return
+        }
       }
-    }
-    planetShown = !planetShown
-    planetButton.classList.toggle('ipp-panorama__btn--on', planetShown)
-    view.style.display = planetShown ? 'none' : ''
-    if (planetShown) {
-      pano?.stopAutoRotate()
-      planet?.show()
-    } else {
-      planet?.hide()
-      pano?.resize()
-      lastInput = Date.now()
+      current.planetShown = !current.planetShown
+      sphere.hidden = current.planetShown
+      if (current.planetShown) {
+        planet.show()
+      } else {
+        planet.hide()
+        viewer?.autoSize()
+        onInput()
+      }
+    },
+    resumeSpin () {
+      lastInput = 0
+    },
+    place () {
+      const pad = pswp.options.paddingFn?.(pswp.viewportSize, slide.data, slide.index)
+      root.style.inset = pad ? `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px` : '0'
+      viewer?.autoSize()
+    },
+    destroy () {
+      destroyed = true
+      cancelAnimationFrame(frameRequest)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+      planet?.destroy()
+      if (viewer) {
+        // The viewer's own destroy() keeps the WebGL context until the garbage
+        // collector runs, and a browser allows only about 16 of them
+        const gl = sphere.querySelector('canvas')?.getContext('webgl2')
+        viewer.destroy()
+        gl?.getExtension('WEBGL_lose_context')?.loseContext()
+      }
+      root.remove()
+      pswp.element.classList.remove(PANORAMA_CLASS)
     }
   }
+  view = current
+  current.place()
+  refreshButtons()
 
-  timer = window.setInterval(() => {
-    if (!pano || !speed() || planetShown || pointerDown || pano.getConfig().autoRotate) return
-    if (Date.now() - lastInput > IDLE_MS) pano.startAutoRotate(speed(), pano.getPitch())
-  }, 1000)
+  loadViewer().then(ViewerClass => {
+    if (destroyed) return
+    // The same settings as Immich's viewer
+    viewer = new ViewerClass({
+      container: sphere,
+      navbar: false,
+      touchmoveTwoFingers: false,
+      mousewheelCtrlKey: false,
+      minFov: 15,
+      maxFov: 90,
+      fisheye: false
+    })
+    frameRequest = requestAnimationFrame(spin)
+    return load(viewer, 0).then(() => { ready = true })
+  }).catch(() => {
+    // The viewer shows its own message when the image fails. Without the
+    // viewer itself, the flat image is the best that is left.
+    if (!viewer) unmount(slide)
+  })
+}
 
-  loadPannellum().then(() => {
-    if (openView && root.isConnected) start(url)
-  }).catch(() => finish(true))
+/** Register a round toolbar button that shows only on panorama slides. */
+function registerButton (pswp: PswpInstance, name: string, html: string, render: (el: HTMLElement) => void, onClick: () => void): void {
+  pswp.ui.registerElement({
+    name,
+    order: 7, // After the preloader, which pushes it to the right
+    isButton: true,
+    html,
+    onInit: (el: HTMLElement) => {
+      const refresh = () => {
+        el.hidden = !state.items[pswp.currIndex]?.panorama
+        render(el)
+      }
+      el.addEventListener('click', () => {
+        onClick()
+        refreshButtons()
+      })
+      pswp.on('change', refresh)
+      buttonRefreshers.push(refresh)
+      refresh()
+    }
+  })
+}
+
+function describe (el: HTMLElement, label: string): void {
+  el.setAttribute('aria-label', label)
+  el.setAttribute('title', label)
 }
 
 /**
- * Register the 360 toolbar button. It hides itself on slides that are not
- * panoramas. With `ipp.lightbox.panoramaAutoOpen`, or on a share of one
- * photo, the viewer also opens by itself when a panorama slide is shown, including after a lazy album item's
- * detail arrives. Closing the viewer keeps it closed for that slide until the
- * visitor moves on and comes back.
+ * Show a 360 view on every panorama slide, with its two toolbar buttons. A
+ * lazy album item is known as a panorama only once its detail arrives, so the
+ * view can also come up a moment after the slide does.
  */
 export function registerPanorama (lightbox: LightboxInstance): void {
-  lightbox.on('beforeOpen', () => { dismissed = undefined })
+  lightbox.on('slideActivate', ({ slide }: { slide: PswpSlide }) => mount(lightbox.pswp, slide))
+  lightbox.on('slideDeactivate', ({ slide }: { slide: PswpSlide }) => unmount(slide))
+  lightbox.on('slideDestroy', ({ slide }: { slide: PswpSlide }) => unmount(slide))
+  lightbox.on('close', () => unmount())
+  lightbox.on('destroy', () => unmount())
+  lightbox.on('resize', () => view?.place())
+
   lightbox.on('uiRegister', () => {
-    lightbox.pswp.ui.registerElement({
-      name: 'panorama-button',
-      order: 7, // After the preloader, which pushes it to the right
-      isButton: true,
-      html: ICON_GLOBE + '<span class="ipp-panorama__label">360</span>',
-      onInit: (el: HTMLElement, pswp: PswpInstance) => {
-        const update = () => {
-          const item = state.items[pswp.currIndex]
-          el.hidden = !item?.panorama
-          el.setAttribute('aria-label', '360 view')
-          el.setAttribute('title', '360 view')
-          // A share of one photo has no next slide for a swipe to reach, so
-          // the viewer opens there whatever `panoramaAutoOpen` says
-          const autoOpen = state.lightboxConfig.panoramaAutoOpen || state.items.length === 1
-          if (item?.panorama && item !== dismissed && autoOpen) open(pswp, item)
-        }
-        el.addEventListener('click', () => {
-          const item = state.items[pswp.currIndex]
-          if (item?.panorama) open(pswp, item)
-        })
-        pswp.on('change', () => {
-          if (state.items[pswp.currIndex] !== dismissed) dismissed = undefined
-          update()
-        })
-        state.slideRefreshers.push(update)
-        update()
-      }
+    const pswp: PswpInstance = lightbox.pswp
+    buttonRefreshers = []
+
+    // The speed is the one state an icon can't show, so this button keeps a word
+    registerButton(pswp, 'spin-button', ICON_SPIN + '<span class="ipp-spin__speed"></span>', el => {
+      const [label, speed] = SPIN_LEVELS[spinLevel]
+      const word = el.querySelector('.ipp-spin__speed')
+      if (word) word.textContent = label
+      el.classList.toggle('ipp-spin--off', !speed)
+      describe(el, 'Spin speed: ' + label)
+    }, () => {
+      spinLevel = (spinLevel + 1) % SPIN_LEVELS.length
+      // A new speed must show at once, also just after a drag
+      view?.resumeSpin()
+    })
+
+    registerButton(pswp, 'planet-button', ICON_PLANET, el => {
+      const shown = !!view?.planetShown
+      if (planetUnsupported) el.hidden = true
+      el.classList.toggle('ipp-planet--on', shown)
+      el.setAttribute('aria-pressed', String(shown))
+      describe(el, shown ? 'Back to the 360 view' : 'Little planet view')
+    }, () => view?.togglePlanet())
+
+    // A lazy album item's detail can arrive after its slide became the current one
+    state.slideRefreshers.push(() => {
+      if (pswp.currSlide) mount(pswp, pswp.currSlide)
+      refreshButtons()
     })
   })
 }

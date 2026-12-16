@@ -61,6 +61,8 @@ app/
   tsconfig.json           Server TypeScript config (compiles src/ to dist/; references shared/)
   tsconfig.client.json    Client TypeScript config (compiles src/client/ + src/shared/ to public/js/)
   vitest.config.ts        Unit-test runner config; aliases @ipp/core to its source
+  scripts/
+    vendor-panorama.mjs   Rebuilds the vendored 360 viewer bundle; run by hand after a version change
   src/
     index.ts              Express setup and routes
     immich.ts             Share lookup with album enumeration and cache, asset detail, IPP URLs
@@ -80,7 +82,7 @@ app/
     client/               Client gallery, virtualisation, lightbox, sidebar, and the 360 viewer (panorama.ts, planet.ts)
   public/                 Static assets served as-is
     photoswipe/           Vendored PhotoSwipe v5
-    pannellum/            Vendored Pannellum 2.5.6, loaded only when a 360 photo opens
+    photo-sphere-viewer/  Vendored Photo Sphere Viewer with three.js, loaded only when a 360 photo opens
     thumbhash/, images/
     style.css, photoswipe-overrides.css
   tests/                  Vitest unit tests for IPP
@@ -122,7 +124,7 @@ The server tsconfig excludes `src/client/`; the client tsconfig only includes `s
 - **Preact** with `preact-render-to-string` for SSR-only templates. No client-side Preact.
 - **PhotoSwipe v5** for the lightbox (vendored under `app/public/photoswipe/`).
 - **thumbhash** for low-res placeholders (vendored).
-- **Pannellum 2.5.6** for the 360 viewer (vendored under `app/public/pannellum/`, unchanged from the npm package).
+- **Photo Sphere Viewer 5** with **three.js** for the 360 viewer, the library that Immich uses. Vendored under `app/public/photo-sphere-viewer/` as one bundle, built by `app/scripts/vendor-panorama.mjs`.
 - **archiver** for streaming "download all" zips.
 - **cookie-session** for password-protected share sessions.
 - **tsx** for running the server in dev with watch + ESM-native imports.
@@ -191,6 +193,8 @@ Beyond unit tests, exercise the gallery end-to-end against a real Immich instanc
 Where to put a new function: ask what category of thing it is, not where it gets called from. Share-level policy decisions and share-derived info go in `share.ts`. Per-asset view-model transforms (filename derivation, EXIF whitelisting) go alongside `gallery/builder.ts`. HTTP response setup driven by operator config goes in core's `http.ts`. Streaming pipelines go in `stream/`. If a new function doesn't fit any existing category, prefer adding to the closest existing file over creating a new single-function module - revisit when a real second member of the category appears.
 
 **No client framework, no bundler.** The client is TypeScript compiled file-for-file by `tsc` into plain ES modules served by Express static. Do not introduce a frontend framework (React / Svelte / Vue / Solid) or a bundler (Webpack / Rollup / Vite / Parcel). PhotoSwipe is loaded as ESM directly. Inter-module imports inside `app/src/client/` use `.js` extensions in the source: with no bundler, the browser fetches the compiled `.js` files directly, so the extension has to be present in the import path at runtime. `moduleResolution: bundler` is permissive about extensions in TypeScript-land; the constraint comes from the browser, not the TS config.
+
+The one exception is the vendored 360 viewer. Photo Sphere Viewer imports three.js by its package name, which a browser cannot resolve, so `app/scripts/vendor-panorama.mjs` bundles the two with esbuild into `app/public/photo-sphere-viewer/`. The output is committed and a normal build never runs the script. After a version change of either package, run `npm run vendor:panorama --workspace=app` and commit the result. The first line of the bundle names the three versions that made it.
 
 **Code style.** ESLint standard config. Run lint locally before opening a PR.
 

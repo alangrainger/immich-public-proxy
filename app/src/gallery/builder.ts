@@ -138,7 +138,6 @@ export async function gallery (res: Response, share: SharedLink, openItem?: numb
       showArrows: !!getConfigOption('ipp.lightbox.showArrows', true),
       mobileArrows: !!getConfigOption('ipp.lightbox.mobileArrows', false),
       autoPlayVideos: !!getConfigOption('ipp.lightbox.autoPlayVideos', false),
-      panoramaAutoOpen: !!getConfigOption('ipp.lightbox.panoramaAutoOpen', false),
       options: lightboxOptions
     },
     metadataConfig: {

@@ -205,7 +205,7 @@ export function registerMotionButton (lightbox: LightboxInstance) {
   lightbox.on('uiRegister', () => {
     lightbox.pswp.ui.registerElement({
       name: 'motion-button',
-      order: 6,
+      order: 7, // After the preloader, which pushes it to the right
       isButton: true,
       html: ICON_MOTION_PLAY,
       onInit: (el: HTMLElement, pswp: PswpInstance) => {

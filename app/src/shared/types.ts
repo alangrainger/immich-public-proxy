@@ -48,8 +48,8 @@ export interface GalleryItem {
   // Playback URL for a motion photo's clip, when the asset has one and
   // ipp.motionPhotos is enabled. Drives the tile badge + lightbox toggle.
   motionUrl?: string
-  // True for a 360 photo (equirectangular panorama): the lightbox offers the
-  // 360 viewer, which loads `fullUrl` when set, else `previewUrl`.
+  // True for a 360 photo (equirectangular panorama): its lightbox slide shows
+  // the 360 view, which loads `fullUrl` when set, else `previewUrl`.
   panorama?: boolean
   // Immich uses "description" but this is our caption
   description?: string
@@ -86,7 +86,6 @@ export interface LightboxConfig {
   showDownload: boolean
   mobileArrows: boolean
   autoPlayVideos: boolean
-  panoramaAutoOpen: boolean
   options?: Record<string, unknown>
 }
 

@@ -66,6 +66,17 @@
   background-color: transparent;
 }
 
+/* Centre the chevron in the 56px button. PhotoSwipe places it for its own
+   75px button. The chevron's centre is 19.5px from the outer edge of its 60px
+   icon, and 8.5 + 19.5 is half of 56. */
+.pswp__button--arrow--prev .pswp__icn {
+  left: 8.5px;
+}
+
+.pswp__button--arrow--next .pswp__icn {
+  right: 8.5px;
+}
+
 .pswp:hover .pswp__button--arrow {
   opacity: 0.6;
 }
@@ -187,11 +198,12 @@ html.pswp-no-arrows .pswp__button--arrow {
   display: none;
 }
 
-/* 360 viewer (panorama.ts): fills the PhotoSwipe element, over its toolbar */
+/* 360 view (panorama.ts): covers the flat image of a panorama slide. It sits
+   inside the slide, so the toolbar and the arrows stay above it. */
 .ipp-panorama {
   position: absolute;
   inset: 0;
-  z-index: 100;
+  z-index: 1;
   background: #000;
 }
 .ipp-panorama__view,
@@ -205,72 +217,22 @@ html.pswp-no-arrows .pswp__button--arrow {
   inset: 0;
   touch-action: none;
 }
-.ipp-panorama__tools {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  justify-content: flex-end;
-  max-width: calc(100% - 16px);
+/* A drag on a 360 view turns the view, so the arrows are the way to the next
+   photo. They show on touch screens and with `showArrows` off too, on a dark
+   disc because a 360 photo can be any colour behind them. */
+html .pswp--panorama:not(.pswp--one-slide) .pswp__button--arrow {
+  display: block !important;
+  visibility: visible;
+  opacity: 0.8;
+  background-color: rgba(0, 0, 0, 0.3);
 }
-/* Round icon buttons in the look of the lightbox toolbar, on a dark disc
-   because a 360 photo can be any colour behind them */
-.ipp-panorama__btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  box-sizing: border-box;
-  min-width: 40px;
-  height: 40px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 20px;
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
-  font: 500 13px var(--font-sans, sans-serif);
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s;
+html .pswp--panorama .pswp__button--arrow:hover,
+html .pswp--panorama .pswp__button--arrow:focus-visible {
+  opacity: 1;
+  background-color: rgba(0, 0, 0, 0.5);
 }
-/* `display: flex` above outranks the browser's own rule for `hidden` */
-.ipp-panorama__btn[hidden] {
-  display: none;
-}
-.ipp-panorama__btn:hover,
-.ipp-panorama__btn:focus-visible {
-  background: rgba(0, 0, 0, 0.75);
-  outline: none;
-}
-.ipp-panorama__btn:focus-visible {
-  box-shadow: 0 0 0 2px #fff;
-}
-.ipp-panorama__btn svg,
-.ipp-panorama__btn .pswp__icn {
-  position: static;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  color: inherit;
-  fill: currentColor;
-}
-.ipp-panorama__speed {
-  padding-right: 4px;
-}
-/* A mode that is on: the planet view */
-.ipp-panorama__btn--on {
-  background: #fff;
-  color: #000;
-}
-.ipp-panorama__btn--on:hover,
-.ipp-panorama__btn--on:focus-visible {
-  background: rgba(255, 255, 255, 0.85);
-}
-/* The toolbar button that opens the viewer: a pill with a globe and "360" */
-.pswp__top-bar .pswp__button.pswp__button--panorama-button {
+/* Spin speed: a pill with the icon and the speed word */
+.pswp__top-bar .pswp__button.pswp__button--spin-button {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -280,26 +242,35 @@ html.pswp-no-arrows .pswp__button--arrow {
   color: var(--pswp-icon-color);
 }
 /* `display: flex` above outranks the browser's own rule for `hidden` */
-.pswp__top-bar .pswp__button.pswp__button--panorama-button[hidden] {
+.pswp__top-bar .pswp__button.pswp__button--spin-button[hidden] {
   display: none;
 }
-.pswp__top-bar .pswp__button--panorama-button .pswp__icn {
+.pswp__top-bar .pswp__button--spin-button .pswp__icn {
   position: static;
   flex: none;
   transform: none;
 }
-.ipp-panorama__label {
-  font: 600 14px var(--font-sans, sans-serif);
+.ipp-spin__speed {
+  font: 500 13px var(--font-sans, sans-serif);
 }
-.ipp-panorama--clean .pnlm-controls-container,
-.ipp-panorama--clean .pnlm-title-box,
-.ipp-panorama--clean .pnlm-author-box,
-.ipp-panorama--clean .pnlm-compass {
-  display: none !important;
+.pswp__top-bar .pswp__button--spin-button.ipp-spin--off .pswp__icn {
+  opacity: 0.5;
 }
-.ipp-panorama--clean .ipp-panorama__tools > :not(.ipp-panorama__keep) {
-  display: none;
+/* The planet view is on */
+.pswp__top-bar .pswp__button--planet-button.ipp-planet--on {
+  background-color: #fff;
 }
-.ipp-panorama--clean .ipp-panorama__keep {
-  opacity: 0.35;
+.pswp__top-bar .pswp__button--planet-button.ipp-planet--on .pswp__icn {
+  color: #000;
+}
+/* A phone toolbar has no room for the speed word; the dimmed icon shows "Off" */
+@media (max-width: 640px) {
+  .pswp__top-bar .pswp__button.pswp__button--spin-button {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .ipp-spin__speed {
+    display: none;
+  }
 }
