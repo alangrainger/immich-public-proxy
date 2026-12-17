@@ -9,7 +9,8 @@ To avoid giving information away about your server, IPP responds with a limited 
 | 204  | No upload service at `/upload/healthcheck`. The gallery checks this path before showing the "Add photos" button; see [`uploadUrl`](/config/ipp-options#uploadurl). |
 | 404  | All other invalid requests, e.g. album doesn't exist, share link is expired, non-existing file. |
 
-Instead of sending the 404 code, you can customise that response by [changing the configuration option](/config/ipp-options#custominvalidresponse) for `customInvalidResponse`.
+Instead of sending the 404 code, you can customise that response by [changing the configuration
+option](/config/ipp-options#custominvalidresponse) for `customInvalidResponse`.
 
 Possible options are:
 
@@ -20,7 +21,8 @@ Possible options are:
 | `null`           | `null`    | `null`                  | Drops the connection without responding. |
 | `false`          | `boolean` | `false`                 | Responds with the default status code.   |
 
-If you want to send a custom 404 page, you would do that with either of the below options - using a [custom function](#custom-function), or through your [reverse proxy](#customising-the-response-using-your-reverse-proxy).
+If you want to send a custom 404 page, you would do that with either of the below options - using a [custom
+function](#custom-function), or through your [reverse proxy](#customising-the-response-using-your-reverse-proxy).
 
 ## Custom function
 
@@ -30,7 +32,8 @@ version can fail to load.
 
 ## Customising the response using your Reverse Proxy
 
-You can also choose to customise these responses using your reverse proxy, which might give you more flexibility depending on your use-case.
+You can also choose to customise these responses using your reverse proxy, which might give you more flexibility
+depending on your use-case.
 
 Here are some examples:
 

@@ -4,7 +4,8 @@ prefix: ipp
 
 # General options
 
-Top-level options under `ipp.*` that don't belong to the [Gallery](/config/gallery), [Lightbox](/config/lightbox) or [Metadata](/config/metadata) groups.
+Top-level options under `ipp.*` that don't belong to the [Gallery](/config/gallery), [Lightbox](/config/lightbox) or
+[Metadata](/config/metadata) groups.
 
 ## Example
 
@@ -23,19 +24,24 @@ Serve full-resolution images both when zooming in the lightbox and when download
 
 **Type:** `int` · **Default:** `0`
 
-Show the download buttons: the "download all" zip, the multi-select download, and the download button in the lightbox. This only shows or hides the buttons; image quality is set by [`maxDownloadQuality`](#maxdownloadquality) and [`maxZoomQuality`](#maxzoomquality).
+Show the download buttons: the "download all" zip, the multi-select download, and the download button in the lightbox.
+This only shows or hides the buttons; image quality is set by [`maxDownloadQuality`](#maxdownloadquality) and
+[`maxZoomQuality`](#maxzoomquality).
 
 - `0` - downloads off
 - `1` - follow the Immich share's own download setting
 - `2` - always on
 
-The bulk-zip and per-asset buttons can be toggled independently once downloads are allowed - see [`gallery.showDownloadZip`](/config/gallery#showdownloadzip) and [`lightbox.showDownload`](/config/lightbox#showdownload).
+The bulk-zip and per-asset buttons can be toggled independently once downloads are allowed - see
+[`gallery.showDownloadZip`](/config/gallery#showdownloadzip) and
+[`lightbox.showDownload`](/config/lightbox#showdownload).
 
 > [!NOTE]
-> With `2`, IPP shows the download buttons even on shares whose own download toggle in Immich is off. Immich still refuses to serve those shares' original files, so on such a share:
->
+> With `2`, IPP shows the download buttons even on shares whose own download toggle in Immich is off. Immich still
+> refuses to serve those shares' original files, so on such a share:
 > - **Videos** download as the playback version, usually an `.mp4`, instead of the original.
-> - **Photos** download at [`maxDownloadQuality`](#maxdownloadquality) if it is below `original`. With `original` they fail.
+> - **Photos** download at [`maxDownloadQuality`](#maxdownloadquality) if it is below `original`. With `original` they
+>   fail.
 > - **Gifs** always download as the original file, so they fail.
 >
 > To be sure every download works at full quality, leave the share's download permission on in Immich.
@@ -94,15 +100,23 @@ Highest quality the lightbox loads when you zoom in past fit-to-screen.
 `"fullsize"` is the browser-displayable full-size image, as for [`maxDownloadQuality`](#maxdownloadquality).
 `"original"` is not an option here, because an original can be a RAW or DNG file the browser cannot display.
 
-This setting is independent of [`allowDownload`](#allowdownload): the download buttons can be off while zoom is on. The full-resolution image is only available when the share's own "Allow downloads" toggle in Immich is on; with it off, the lightbox stays on the preview. For a JPEG, PNG or WebP the zoom loads the original file. For other formats (RAW, HEIF, ...) it loads Immich's converted full-size image, which exists only if full-size previews are enabled in Immich's image settings; otherwise Immich serves the preview. To get full-resolution zoom without showing download buttons, leave downloads on in Immich and set [`allowDownload`](#allowdownload) to `0`.
+This setting is independent of [`allowDownload`](#allowdownload): the download buttons can be off while zoom is on. The
+full-resolution image is only available when the share's own "Allow downloads" toggle in Immich is on; with it off, the
+lightbox stays on the preview. For a JPEG, PNG or WebP the zoom loads the original file. For other formats (RAW, HEIF,
+...) it loads Immich's converted full-size image, which exists only if full-size previews are enabled in Immich's image
+settings; otherwise Immich serves the preview. To get full-resolution zoom without showing download buttons, leave
+downloads on in Immich and set [`allowDownload`](#allowdownload) to `0`.
 
 ## `motionPhotos`
 
 **Type:** `bool` · **Default:** `true`
 
-Show motion photos (Live Photos) - an indicator on the gallery thumbnail, and a toggle in the lightbox that plays the photo's short clip and returns to the still when it ends. The toggle stays on: each motion photo the visitor moves to plays its clip automatically until they switch it off.
+Show motion photos (Live Photos) - an indicator on the gallery thumbnail, and a toggle in the lightbox that plays the
+photo's short clip and returns to the still when it ends. The toggle stays on: each motion photo the visitor moves to
+plays its clip automatically until they switch it off.
 
-Clips are only fetched while the toggle is on, so leaving this on costs no extra bandwidth for visitors who never use it. Set to `false` to serve motion photos as plain stills:
+Clips are only fetched while the toggle is on, so leaving this on costs no extra bandwidth for visitors who never use
+it. Set to `false` to serve motion photos as plain stills:
 
 ```json
 {
@@ -140,21 +154,35 @@ With it off, a slug link gets a 404 and only the key form works.
 
 **Type:** `string` · **Default:** `"/upload"`
 
-Where the optional upload service (the `immich-public-proxy-upload` container) is served. A share whose "Allow public user to upload" option is on in Immich then shows an "Add photos" button in the gallery header, which opens that share's page on the upload service. To set up the service, see [Let visitors send photos back](/visitor-uploads).
+Where the optional upload service (the `immich-public-proxy-upload` container) is served. A share whose "Allow public
+user to upload" option is on in Immich then shows an "Add photos" button in the gallery header, which opens that share's
+page on the upload service. To set up the service, see [Let visitors send photos back](/visitor-uploads).
 
-- **A path**, such as the default `/upload`, means the service is on IPP's own hostname under that path. Before showing the button, the gallery page checks that the upload service answers `upload-ok` at `<path>/healthcheck`, so an install without the upload container never shows a dead button. When nothing is routed there, IPP answers that path itself with an empty 204.
-- **An absolute URL**, such as `https://upload.example.com`, means the service has a hostname of its own. It is trusted without a check. The URL may include a path, such as `https://photos.example.com/upload`, which points at the same place as the default but without the check.
+- **A path**, such as the default `/upload`, means the service is on IPP's own hostname under that path. Before showing
+  the button, the gallery page checks that the upload service answers `upload-ok` at `<path>/healthcheck`, so an install
+  without the upload container never shows a dead button. When nothing is routed there, IPP answers that path itself
+  with an empty 204.
+- **An absolute URL**, such as `https://upload.example.com`, means the service has a hostname of its own. It is trusted
+  without a check. The URL may include a path, such as `https://photos.example.com/upload`, which points at the same
+  place as the default but without the check.
 - **An empty string** never shows the button.
 
 ## `shareCacheTime`
 
 **Type:** `int` · **Default:** `120`
 
-How long, in seconds, IPP keeps a share's list of photos in memory before it asks Immich again. Photos added to a share, including [visitor uploads](/visitor-uploads#when-do-uploads-appear), don't show in the gallery until this runs out. The minimum is `1`.
+How long, in seconds, IPP keeps a share's list of photos in memory before it asks Immich again. Photos added to a share,
+including [visitor uploads](/visitor-uploads#when-do-uploads-appear), don't show in the gallery until this runs out. The
+minimum is `1`.
 
-A shorter time costs more calls to Immich. Each refresh of an album takes one call, plus one for each month that has photos in it, so an album that spans two years takes about 25 calls. While someone is viewing that album, IPP refreshes it once per `shareCacheTime`: about 12 calls a minute at the default, and about 100 a minute at `15`. A share that nobody is viewing costs nothing.
+A shorter time costs more calls to Immich. Each refresh of an album takes one call, plus one for each month that has
+photos in it, so an album that spans two years takes about 25 calls. While someone is viewing that album, IPP refreshes
+it once per `shareCacheTime`: about 12 calls a minute at the default, and about 100 a minute at `15`. A share that
+nobody is viewing costs nothing.
 
-Other visitors also wait for [`gallery.cacheTime`](/config/gallery#cachetime), a separate cache in their browser. The visitor who sent the photo skips that one: the upload page's "Back to gallery" link fetches a fresh copy of the gallery page.
+Other visitors also wait for [`gallery.cacheTime`](/config/gallery#cachetime), a separate cache in their browser. The
+visitor who sent the photo skips that one: the upload page's "Back to gallery" link fetches a fresh copy of the gallery
+page.
 
 ## `trustProxy`
 

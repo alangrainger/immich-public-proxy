@@ -79,8 +79,8 @@ started because it is what people read first, not because it is a tutorial. If e
 - Config keys are written as `` `gallery.showTitle` `` and linked to their section the first time they appear on a page.
 - Callouts use GitHub syntax (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`) and are kept for things that bite.
 - Code fences are tagged `yaml`, `json` or `bash`. Caddyfiles use a plain fence; there is no highlighter for them.
-- Images are `<img src="./public/name.webp" width="…" height="…" alt="…">` with real dimensions so the page does not shift
-  while loading.
+- Images are `<img src="./public/name.webp" width="…" height="…" alt="…">` with real dimensions so the page does not
+  shift while loading.
 - Types and defaults come from `app/config.json` and `upload-app/config.json`. The build checks them; see
   [Config reference pages](#config-reference-pages).
 - British English, hyphens rather than dashes, and "IPP" after the first "Immich Public Proxy" on a page.
@@ -125,11 +125,12 @@ The check reads only this format:
 - **Flag tables.** A section whose first paragraph starts ``Under `ipp.showMetadata.exif`.`` and that has a table
   with `Option`, `Type`, `Default` and `Description` columns documents one key per row, as on the Metadata page.
 
-The generator has one section per reference page, in sidebar order and under the sidebar label, so a new reference
-page needs its sidebar entry before its keys appear there. Its field labels are the key names as words (`showArrows`
-is "Show arrows"). Where that reads badly or a number field needs its unit, `LABELS` in `.vitepress/configSchema.ts`
-gives the label instead; a key name with an acronym in it goes in `ACRONYMS` there, so the label writes it in capitals. Renamed config keys feeds its paste box: a pasted old key
-is shown with the Current key cell of its row, so keep that cell readable on its own.
+The generator has one section per reference page, in sidebar order and under the sidebar label, so a new reference page
+needs its sidebar entry before its keys appear there. Its field labels are the key names as words (`showArrows` is "Show
+arrows"). Where that reads badly or a number field needs its unit, `LABELS` in `.vitepress/configSchema.ts` gives the
+label instead; a key name with an acronym in it goes in `ACRONYMS` there, so the label writes it in capitals. Renamed
+config keys feeds its paste box: a pasted old key is shown with the Current key cell of its row, so keep that cell
+readable on its own.
 
 ## The README
 

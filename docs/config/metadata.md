@@ -4,11 +4,13 @@ prefix: ipp.showMetadata
 
 # Metadata
 
-Configured under `ipp.showMetadata`. The lightbox includes a slide-in info sidebar (toggle with the **i** key or the info button in the toolbar) that surfaces whatever metadata you opt into here.
+Configured under `ipp.showMetadata`. The lightbox includes a slide-in info sidebar (toggle with the **i** key or the
+info button in the toolbar) that surfaces whatever metadata you opt into here.
 
 ## Example
 
-Show the description in the sidebar only (not as a lightbox caption), expose camera EXIF, and reveal place names but not the GPS coordinates:
+Show the description in the sidebar only (not as a lightbox caption), expose camera EXIF, and reveal place names but not
+the GPS coordinates:
 
 ```json
 {
@@ -40,11 +42,15 @@ Show the description in the sidebar only (not as a lightbox caption), expose cam
 | `exif`        | `object` | Camera / file EXIF group, one opt-in flag per field. See [EXIF group](#exif-group).                              |
 | `location`    | `object` | Location group (city / state / country / GPS), one opt-in flag per field. See [Location group](#location-group). |
 
-Every field defaults to `false` and is sent to visitors only when its flag is `true`. There is no master switch, so a field IPP adds in a future release stays hidden until you turn it on.
+Every field defaults to `false` and is sent to visitors only when its flag is `true`. There is no master switch, so a
+field IPP adds in a future release stays hidden until you turn it on.
 
-The share's **"Show metadata"** toggle in Immich overrides everything here. When it is off, IPP hides the description, EXIF and location data and the info sidebar, whatever these settings say.
+The share's **"Show metadata"** toggle in Immich overrides everything here. When it is off, IPP hides the description,
+EXIF and location data and the info sidebar, whatever these settings say.
 
-The info sidebar and its toolbar button only appear when at least one field is turned on: `description.sidebar`, or any displayable `exif` or `location` field. `exif.timeZone` on its own does not count, as it only changes how the date is shown.
+The info sidebar and its toolbar button only appear when at least one field is turned on: `description.sidebar`, or any
+displayable `exif` or `location` field. `exif.timeZone` on its own does not count, as it only changes how the date is
+shown.
 
 ## Description
 

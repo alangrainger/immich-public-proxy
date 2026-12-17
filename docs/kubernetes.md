@@ -1,8 +1,12 @@
 # Install with Kubernetes
 
-See the [official Immich docs](https://immich.app/docs/install/kubernetes/) for additional information. This deployment uses the common chart Immich depends on ([bjw-s common library chart](https://github.com/bjw-s-labs/helm-charts/tree/common-5.0.1/charts/library/common)) to extend the deployment as described in the [Immich docs](https://github.com/immich-app/immich-charts/blob/main/README.md).
+See the [official Immich docs](https://immich.app/docs/install/kubernetes/) for additional information. This deployment
+uses the common chart Immich depends on ([bjw-s common library
+chart](https://github.com/bjw-s-labs/helm-charts/tree/common-5.0.1/charts/library/common)) to extend the deployment as
+described in the [Immich docs](https://github.com/immich-app/immich-charts/blob/main/README.md).
 
-Modify the values of your Immich deployment in the `server` section. The first example uses the newer Gateway API `HTTPRoute`; the Ingress version follows it.
+Modify the values of your Immich deployment in the `server` section. The first example uses the newer Gateway API
+`HTTPRoute`; the Ingress version follows it.
 
 ```yaml
 server:

@@ -1,18 +1,25 @@
 # Securing Immich with mTLS using a reverse proxy
 
-Immich supports using a custom client certificate on both web and mobile apps, so it's one of the easiest and safest ways to limit access to only clients of your choice.
+Immich supports using a custom client certificate on both web and mobile apps, so it's one of the easiest and safest
+ways to limit access to only clients of your choice.
 
-This guide is about Immich rather than IPP: it locks Immich itself down so that only IPP is reachable from the internet, the setup described in [Why not expose Immich directly?](/introduction#why-not-expose-immich-directly). The reverse-proxy examples below apply mTLS to Immich only; IPP stays open to the public.
+This guide is about Immich rather than IPP: it locks Immich itself down so that only IPP is reachable from the internet,
+the setup described in [Why not expose Immich directly?](/introduction#why-not-expose-immich-directly). The
+reverse-proxy examples below apply mTLS to Immich only; IPP stays open to the public.
 
 ## Authenticating with mutual TLS
 
-The process of generating the certificates is the same regardless of which reverse proxy you use. Place the resulting `certs/` folder inside a volume that is mounted into your reverse proxy container: `./data/certs` for the Caddy example below, `./config/certs` for Traefik.
+The process of generating the certificates is the same regardless of which reverse proxy you use. Place the resulting
+`certs/` folder inside a volume that is mounted into your reverse proxy container: `./data/certs` for the Caddy example
+below, `./config/certs` for Traefik.
 
 ### Generate your client certificate
 
-This is a basic way to generate a certificate for a user. If it's only you using your own homelab, then you'll just need to make one certificate.
+This is a basic way to generate a certificate for a user. If it's only you using your own homelab, then you'll just need
+to make one certificate.
 
-This certificate will last for ~10 years (although of course you can revoke it at any time by deleting it from your reverse proxy key store).
+This certificate will last for ~10 years (although of course you can revoke it at any time by deleting it from your
+reverse proxy key store).
 
 ```bash
 #!/bin/bash

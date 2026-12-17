@@ -69,7 +69,8 @@ details and worked examples that don't fit beside a form field. Each page covers
 from the generator's "Details" links.
 
 - [Environment variables](/config/environment-variables) - the Immich URL, public URL, port and config file location.
-- [General options](/config/ipp-options) - `ipp.*`: downloads, zoom quality, slug links, the upload link, response headers.
+- [General options](/config/ipp-options) - `ipp.*`: downloads, zoom quality, slug links, the upload link, response
+  headers.
 - [Gallery](/config/gallery) - `ipp.gallery.*`: how the gallery page is rendered.
 - [Lightbox](/config/lightbox) - `ipp.lightbox.*`: the image viewer.
 - [Metadata](/config/metadata) - `ipp.showMetadata.*`: which description, EXIF and location fields visitors can see.
@@ -80,4 +81,5 @@ from the generator's "Details" links.
 
 The defaults themselves are in
 [`app/config.json`](https://github.com/alangrainger/immich-public-proxy/blob/main/app/config.json) and, for the upload
-service, [`upload-app/config.json`](https://github.com/alangrainger/immich-public-proxy/blob/main/upload-app/config.json).
+service,
+[`upload-app/config.json`](https://github.com/alangrainger/immich-public-proxy/blob/main/upload-app/config.json).

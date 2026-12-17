@@ -5,7 +5,8 @@ wedding album. The photos go straight into the album in Immich and appear in the
 choose to [review them first](/tag-and-review-uploads#review-uploads-before-they-appear).
 
 > [!IMPORTANT]
-> No Immich API key is needed: each file is sent with the share's own key, so Immich itself decides whether that share accepts uploads.
+> No Immich API key is needed: each file is sent with the share's own key, so Immich itself decides whether that share
+> accepts uploads.
 > 
 > Visitors have no access to Immich; the upload service streams each file through and stores nothing.
 
@@ -34,7 +35,8 @@ read-only.
 1. In Immich, the owner turns on **Allow public user to upload** for a shared link. The gallery for that share then
    shows an **Add photos** button.
 2. A visitor clicks the button. It opens the upload page for the same share on the upload service's separate container.
-3. The upload container streams the file straight to Immich with the share's own key. It stores nothing and holds no API key.
+3. The upload container streams the file straight to Immich with the share's own key. It stores nothing and holds no API
+   key.
 4. Immich checks that the share still allows uploads, stores the file as if the share owner had uploaded it, and adds
    it to the share.
 
@@ -158,7 +160,8 @@ server {
 
 #### Traefik
 
-Just copy your current IPP router, change the service to IPP Upload container and add `` `&& PathPrefix(`/upload`)` `` to the host.
+Just copy your current IPP router, change the service to IPP Upload container and add `` `&& PathPrefix(`/upload`)` ``
+to the host.
 
 ```traefik
  ipp:
@@ -249,17 +252,17 @@ An empty page at `https://photos.example.com/upload/healthcheck` means the reque
 service: IPP answers its own hostname's `/upload/healthcheck` with nothing when the route is missing. Check the
 `/upload` route in the reverse proxy.
 
-Then open `https://photos.example.com/upload/share/<key>` for a share that allows uploads. The upload page should
-load with its styling, and a password-protected share should accept its password once. See
-[The "Add photos" button does not appear](/troubleshooting#the-add-photos-button-does-not-appear) and
-[The upload page asks for the password again](/troubleshooting#the-upload-page-asks-for-the-password-again-or-its-script-is-a-404)
-if not.
+Then open `https://photos.example.com/upload/share/<key>` for a share that allows uploads. The upload page should load
+with its styling, and a password-protected share should accept its password once. See [The "Add photos" button does not
+appear](/troubleshooting#the-add-photos-button-does-not-appear) and [The upload page asks for the password
+again](/troubleshooting#the-upload-page-asks-for-the-password-again-or-its-script-is-a-404) if not.
 
 ## Turn on uploads for a share
 
-In Immich, turn on **Allow public user to upload** for the shared link. The option is in the dialog that creates a
-link, and later under **Sharing > Shared links**, when you edit the link. From Immich 4, a new shared link starts with
-the option off. The gallery for that share then shows an **Add photos** button in its header. A share with the option off shows no button, and the upload service refuses it.
+In Immich, turn on **Allow public user to upload** for the shared link. The option is in the dialog that creates a link,
+and later under **Sharing > Shared links**, when you edit the link. From Immich 4, a new shared link starts with the
+option off. The gallery for that share then shows an **Add photos** button in its header. A share with the option off
+shows no button, and the upload service refuses it.
 
 A password-protected share asks for its password again on the upload page. The upload service keeps its own unlock,
 separate from IPP's, and the password never passes between the two.
