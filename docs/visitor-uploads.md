@@ -366,6 +366,7 @@ Three reasons, in order of importance:
 
 ### Why does the rate limit count all visitors together
 
-Behind a reverse proxy every visitor reaches the upload service from the proxy's address, so
+The upload service counts files by the IP address that a request comes from. Behind a reverse proxy, every request
+comes from the proxy's IP address, so the service cannot tell one visitor from another, and
 [`upload.rateLimit`](/config/upload-service#ratelimit) applies to all visitors of a share together. To limit each
-visitor separately, set a rate limit in your reverse proxy.
+visitor separately, set [`trustProxy`](/config/ipp-options#trustproxy), or set a rate limit in your reverse proxy.

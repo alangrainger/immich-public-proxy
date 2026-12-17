@@ -132,6 +132,14 @@ const unlockLimit = createWindowBudget({
 })
 
 /**
+ * The entry of the unlock limit for a visitor address and a share. A hash,
+ * because the key is visitor input of up to the size of the request body, and
+ * the limit keeps one entry in memory for each address and share.
+ */
+const unlockLimitKey = (address: string | undefined, key: string) =>
+  crypto.createHash('sha256').update(JSON.stringify([address, key])).digest('base64')
+
+/**
  * Receive an unlock request from the password page (`POST <basePath>/share/unlock`).
  * The password is checked against Immich here, and stored only when Immich
  * accepts it. This is the one place a password can enter the cookie, so the
@@ -150,7 +158,7 @@ export const unlockHandler = asyncHandler(async (req: Request, res: Response) =>
   }
 
   // Taken before the check and given back on success, so parallel guesses cannot overshoot the limit
-  const attempt = unlockLimit(JSON.stringify([req.ip, key]))
+  const attempt = unlockLimit(unlockLimitKey(req.ip, key))
   if (!attempt.ok) {
     log('Refused an unlock for key ' + key + ': too many wrong passwords')
     res.set('Retry-After', String(attempt.retryAfterSeconds))

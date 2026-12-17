@@ -12,6 +12,22 @@ vi.mock('../src/immich/share', async importOriginal => ({
   passwordAccepted: vi.fn(async () => true)
 }))
 
+// What the unlock limit is asked to keep in memory, one entry for each attempt
+const limiterKeys = vi.hoisted(() => [] as string[])
+vi.mock('../src/utils/windowBudget', async importOriginal => {
+  const original = await importOriginal<typeof import('../src/utils/windowBudget')>()
+  return {
+    ...original,
+    createWindowBudget: (opts: Parameters<typeof original.createWindowBudget>[0]) => {
+      const admit = original.createWindowBudget(opts)
+      return (key: string, amount?: number) => {
+        limiterKeys.push(key)
+        return admit(key, amount)
+      }
+    }
+  }
+})
+
 /** An app with only the unlock route, and a function that posts a body to it. */
 async function unlockServer () {
   const app = express()
@@ -142,6 +158,17 @@ describe('unlock limit', () => {
     await wrong('limit-d', LIMIT)
     expect((await unlock({ key: 'limit-d', password: 'right' })).status).toBe(429)
     expect((await unlock({ key: 'limit-e', password: 'right' })).status).toBe(200)
+  })
+
+  // The key is visitor input of up to the body limit, and the limit keeps 20,000 entries
+  it('keeps no more memory for a long key than for a short one', async () => {
+    const long = 'k'.repeat(90_000)
+    limiterKeys.length = 0
+    for (const key of ['k', long + 'a', long + 'b']) await unlock({ key, password: 'wrong' })
+    expect(limiterKeys).toHaveLength(3)
+    expect(new Set(limiterKeys).size).toBe(3)
+    for (const kept of limiterKeys) expect(kept.length).toBe(limiterKeys[0].length)
+    expect(limiterKeys[0].length).toBeLessThan(100)
   })
 
   it('takes a lower limit from ipp.unlockRateLimit', async () => {

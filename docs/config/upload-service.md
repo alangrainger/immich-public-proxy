@@ -76,9 +76,10 @@ wait, and the page sends the file again after it, up to three tries. A wait of m
 failure with a retry button instead. `0` turns the limit off. A request the service refuses, for example for its
 size or type, does not count.
 
-The address is the one that connects to the service. Behind a reverse proxy every visitor has the proxy's address, so
-the limit covers each share as a whole. Set [`trustProxy`](/config/ipp-options#trustproxy) to count each visitor on
-their own.
+The service counts files by the IP address that a request comes from. If the service is behind a reverse proxy, every
+request comes from the proxy's IP address, so the service cannot tell one visitor from another. All visitors of a
+share then use the same count. To give each visitor their own count, set
+[`trustProxy`](/config/ipp-options#trustproxy).
 
 ## `byteBudget`
 
