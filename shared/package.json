@@ -15,7 +15,7 @@
     "cookie-session": "^2.1.0",
     "dayjs": "^1.11.13",
     "preact": "^10.29.2",
-    "preact-render-to-string": "^6.7.0",
+    "preact-render-to-string": "^6.8.4",
     "tslib": "^2.8.1"
   },
   "devDependencies": {
