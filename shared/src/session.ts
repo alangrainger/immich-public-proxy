@@ -135,9 +135,20 @@ const unlockLimit = createWindowBudget({
  * The entry of the unlock limit for a visitor address and a share. A hash,
  * because the key is visitor input of up to the size of the request body, and
  * the limit keeps one entry in memory for each address and share.
+ *
+ * Immich finds a share key by its bytes, and many spellings decode to the
+ * same bytes: the unused bits of the last base64url character, and the case
+ * of each hex letter. A key is thus counted by its bytes, decoded as Immich
+ * decodes it, so every spelling of one key shares one count. Immich matches a
+ * slug exactly, so a slug is counted by its string. The key type is part of
+ * the hash, so a slug never shares a count with a key.
  */
-const unlockLimitKey = (address: string | undefined, key: string) =>
-  crypto.createHash('sha256').update(JSON.stringify([address, key])).digest('base64')
+const unlockLimitKey = (address: string | undefined, key: string, keyType: KeyType) => {
+  const share = keyType === KeyType.key
+    ? Buffer.from(key, key.length === 100 ? 'hex' : 'base64url').toString('hex')
+    : key
+  return crypto.createHash('sha256').update(JSON.stringify([address, keyType, share])).digest('base64')
+}
 
 /**
  * Receive an unlock request from the password page (`POST <basePath>/share/unlock`).
@@ -158,7 +169,7 @@ export const unlockHandler = asyncHandler(async (req: Request, res: Response) =>
   }
 
   // Taken before the check and given back on success, so parallel guesses cannot overshoot the limit
-  const attempt = unlockLimit(unlockLimitKey(req.ip, key))
+  const attempt = unlockLimit(unlockLimitKey(req.ip, key, keyType))
   if (!attempt.ok) {
     log('Refused an unlock for key ' + key + ': too many wrong passwords')
     res.set('Retry-After', String(attempt.retryAfterSeconds))

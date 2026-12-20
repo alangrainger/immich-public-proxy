@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from 'vitest'
 import express from 'express'
 import type { Server } from 'http'
@@ -128,43 +129,77 @@ describe('unlock limit', () => {
 
   afterAll(() => server?.close())
 
-  // The default of `ipp.unlockRateLimit`
+  // The default of `ipp.unlockRateLimit`. The keys have 8 characters, so no two decode to the same bytes.
   const LIMIT = 50
   const wrong = (key: string, times: number) => Promise.all(Array.from({ length: times }, () => unlock({ key, password: 'wrong' })))
 
   it('answers 401 for a wrong password and stores nothing', async () => {
-    const res = await unlock({ key: 'limit-a', password: 'wrong' })
+    const res = await unlock({ key: 'limit-aa', password: 'wrong' })
     expect(res.status).toBe(401)
     expect(res.headers.get('set-cookie')).toBeNull()
   })
 
   it('refuses any password after the limit of wrong ones, even a right one, until the window has passed', async () => {
-    expect((await wrong('limit-b', LIMIT)).map(res => res.status)).toEqual(Array(LIMIT).fill(401))
-    const refused = await unlock({ key: 'limit-b', password: 'right' })
+    expect((await wrong('limit-bb', LIMIT)).map(res => res.status)).toEqual(Array(LIMIT).fill(401))
+    const refused = await unlock({ key: 'limit-bb', password: 'right' })
     expect(refused.status).toBe(429)
     expect(refused.headers.get('retry-after')).toBe(String(UNLOCK_WINDOW_MS / 1000))
     expect(refused.headers.get('set-cookie')).toBeNull()
 
     vi.setSystemTime(Date.now() + UNLOCK_WINDOW_MS)
-    expect((await unlock({ key: 'limit-b', password: 'right' })).status).toBe(200)
+    expect((await unlock({ key: 'limit-bb', password: 'right' })).status).toBe(200)
   })
 
   it('does not count a right password', async () => {
-    for (let n = 0; n < 15; n++) expect((await unlock({ key: 'limit-c', password: 'right' })).status).toBe(200)
-    expect((await wrong('limit-c', LIMIT)).every(res => res.status === 401)).toBe(true)
+    for (let n = 0; n < 15; n++) expect((await unlock({ key: 'limit-cc', password: 'right' })).status).toBe(200)
+    expect((await wrong('limit-cc', LIMIT)).every(res => res.status === 401)).toBe(true)
   })
 
   it('counts each share on its own', async () => {
-    await wrong('limit-d', LIMIT)
-    expect((await unlock({ key: 'limit-d', password: 'right' })).status).toBe(429)
-    expect((await unlock({ key: 'limit-e', password: 'right' })).status).toBe(200)
+    await wrong('limit-dd', LIMIT)
+    expect((await unlock({ key: 'limit-dd', password: 'right' })).status).toBe(429)
+    expect((await unlock({ key: 'limit-ee', password: 'right' })).status).toBe(200)
+  })
+
+  /*
+    Immich issues a key as 50 random bytes in base64url, and finds the share by
+    those bytes. The last of the 67 characters has two unused bits, so the key
+    has four base64url spellings, and its 100-character hex form takes each
+    letter in either case. Each spelling must take from the one count.
+  */
+  function spellings () {
+    const bytes = crypto.randomBytes(50)
+    const issued = bytes.toString('base64url')
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+    const last = alphabet.indexOf(issued.at(-1)!) & ~3
+    const base64 = [0, 1, 2, 3].map(bits => issued.slice(0, -1) + alphabet[last | bits])
+    const hex = bytes.toString('hex')
+    const mixed = [...hex].map((c, i) => i % 2 ? c.toUpperCase() : c).join('')
+    const all = [...base64, hex, hex.toUpperCase(), mixed]
+    for (const key of all) expect(Buffer.from(key, key.length === 100 ? 'hex' : 'base64url')).toEqual(bytes)
+    expect(new Set(all).size).toBe(all.length)
+    return all
+  }
+
+  it('counts every spelling of a key as one share', async () => {
+    const all = spellings()
+    const guesses = Array.from({ length: LIMIT }, (_, n) => unlock({ key: all[n % all.length], password: 'wrong' }))
+    expect((await Promise.all(guesses)).every(res => res.status === 401)).toBe(true)
+    for (const key of all) expect((await unlock({ key, password: 'right' })).status).toBe(429)
+    expect((await unlock({ key: spellings()[0], password: 'right' })).status).toBe(200)
+  })
+
+  it('counts a slug apart from a key with the same string', async () => {
+    await Promise.all(Array.from({ length: LIMIT }, () => unlock({ key: 'limit-ii', keyType: 'slug', password: 'wrong' })))
+    expect((await unlock({ key: 'limit-ii', keyType: 'slug', password: 'right' })).status).toBe(429)
+    expect((await unlock({ key: 'limit-ii', password: 'right' })).status).toBe(200)
   })
 
   // The key is visitor input of up to the body limit, and the limit keeps 20,000 entries
   it('keeps no more memory for a long key than for a short one', async () => {
     const long = 'k'.repeat(90_000)
     limiterKeys.length = 0
-    for (const key of ['k', long + 'a', long + 'b']) await unlock({ key, password: 'wrong' })
+    for (const key of ['k', 'a' + long, 'b' + long]) await unlock({ key, password: 'wrong' })
     expect(limiterKeys).toHaveLength(3)
     expect(new Set(limiterKeys).size).toBe(3)
     for (const kept of limiterKeys) expect(kept.length).toBe(limiterKeys[0].length)
@@ -174,20 +209,20 @@ describe('unlock limit', () => {
   it('takes a lower limit from ipp.unlockRateLimit', async () => {
     process.env.CONFIG = JSON.stringify({ ipp: { unlockRateLimit: 3 } })
     loadConfig()
-    expect((await wrong('limit-h', 4)).map(res => res.status).sort()).toEqual([401, 401, 401, 429])
+    expect((await wrong('limit-hh', 4)).map(res => res.status).sort()).toEqual([401, 401, 401, 429])
   })
 
   it('has no limit when ipp.unlockRateLimit is 0', async () => {
     process.env.CONFIG = JSON.stringify({ ipp: { unlockRateLimit: 0 } })
     loadConfig()
-    expect((await wrong('limit-f', LIMIT + 10)).every(res => res.status === 401)).toBe(true)
+    expect((await wrong('limit-ff', LIMIT + 10)).every(res => res.status === 401)).toBe(true)
   })
 
   it('refuses a slug when slug links are off', async () => {
     process.env.CONFIG = JSON.stringify({ ipp: { allowSlugLinks: false } })
     loadConfig()
-    expect((await unlock({ key: 'limit-g', keyType: 'slug', password: 'right' })).status).toBe(401)
-    expect((await unlock({ key: 'limit-g', password: 'right' })).status).toBe(200)
+    expect((await unlock({ key: 'limit-gg', keyType: 'slug', password: 'right' })).status).toBe(401)
+    expect((await unlock({ key: 'limit-gg', password: 'right' })).status).toBe(200)
   })
 })
 
