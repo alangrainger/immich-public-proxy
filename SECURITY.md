@@ -4,7 +4,7 @@
 
 Please do not open a public issue for a security problem.
 
-Report it privately through GitHub instead: go to the [Security tab](https://github.com/alangrainger/immich-public-proxy/security) and click **Report a vulnerability**. Only the maintainer can see the report.
+Report it privately through GitHub instead, using [this form](https://github.com/alangrainger/immich-public-proxy/security/advisories/new). Only the maintainer can see the report.
 
 Please include the version you tested, the steps to reproduce, and what an attacker could gain.
 
