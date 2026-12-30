@@ -202,7 +202,7 @@ describe('createChunkedUploads', () => {
     expect(signals[0].aborted).toBe(true)
   })
 
-  it('gives Immich one idle period to answer after the last byte', async () => {
+  it('gives Immich one idle period to answer after the last byte, and keeps the budget as the file may be stored', async () => {
     vi.useFakeTimers()
     const signals: AbortSignal[] = []
     const silent = async (_permit: UploadPermit, upload: IncomingUpload, signal: AbortSignal): Promise<ForwardResult> => {
@@ -218,7 +218,7 @@ describe('createChunkedUploads', () => {
     expect(signals[0].aborted).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
     expect(signals[0].aborted).toBe(true)
-    expect(upload.release).toHaveBeenCalled()
+    expect(upload.release).not.toHaveBeenCalled()
     expect(await outcome).toEqual({ kind: 'gone' })
   })
 
@@ -258,6 +258,27 @@ describe('createChunkedUploads', () => {
     expect(uploads.cancel(id, 'key')).toBe(true)
     expect(upload.release).toHaveBeenCalled()
     expect(await uploads.receive(id, 'key', 0, 4, chunk(file))).toEqual({ kind: 'gone' })
+  })
+
+  it('does not cancel once every byte is sent: the upload runs on to the answer and keeps the budget', async () => {
+    let answer: (result: ForwardResult) => void = () => {}
+    const signals: AbortSignal[] = []
+    const slow = async (_permit: UploadPermit, upload: IncomingUpload, signal: AbortSignal): Promise<ForwardResult> => {
+      signals.push(signal)
+      upload.body.resume()
+      return await new Promise(resolve => { answer = resolve })
+    }
+    const upload = admitted(file.length)
+    const uploads = createChunkedUploads({ chunkSize: 10, forward: slow })
+    const id = uploads.start(upload, 'key')
+    const outcome = uploads.receive(id, 'key', 0, 10, chunk(file))
+    await tick()
+    expect(uploads.cancel(id, 'key')).toBe(true)
+    expect(signals[0].aborted).toBe(false)
+    answer(CREATED)
+    // Not a repeat, so the handler logs the file and notifies the owner
+    expect(await outcome).toEqual({ kind: 'finished', admitted: upload, result: CREATED, repeat: false })
+    expect(upload.release).not.toHaveBeenCalled()
   })
 })
 

@@ -21,7 +21,13 @@ export interface IncomingUpload {
 
 export type ForwardResult =
   | { ok: true, status: 'created' | 'duplicate', id: string, bytes: number }
-  | { ok: false, status: number, reason: string }
+  | {
+    ok: false
+    status: number
+    reason: string
+    /** Immich had the whole file and gave no answer, so it may have stored it. */
+    unanswered?: boolean
+  }
 
 export const NOT_ACCEPTING_UPLOADS = 'This share does not accept uploads'
 
@@ -108,7 +114,7 @@ export async function forwardUpload (permit: UploadPermit, upload: IncomingUploa
     if (causedBy(e, UploadTooLargeError)) return { ok: false, status: 413, reason: 'File is larger than declared' }
     if (signal.aborted) return { ok: false, status: 499, reason: 'Visitor cancelled the upload' }
     log.warn('Upload to Immich failed for ' + upload.filename + ': ' + errorText(e))
-    return { ok: false, status: 502, reason: 'Could not reach Immich' }
+    return { ok: false, status: 502, reason: 'Could not reach Immich', unanswered: counter.bytes === upload.maxBytes }
   }
 
   const body = await res.json().catch(() => null) as { id?: string, status?: string, message?: string } | null

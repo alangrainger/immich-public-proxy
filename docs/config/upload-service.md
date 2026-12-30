@@ -62,10 +62,11 @@ it, so Immich still receives the file as one upload. A chunk that is cut off is 
 arrived. The size, type, rate limit and byte budget checks apply once per file, as for a file sent whole.
 
 Each chunk's worth of new bytes must arrive within 5 minutes, or within as long as one chunk takes at 0.5 Mbit/s if
-that is longer. Immich gets the same time to answer after the last byte. An upload that misses either is cancelled and
-its byte budget released. Each share can have 20 chunked uploads in progress at once; the page waits a minute and
-retries a file that would be the 21st. A restart of the service interrupts the uploads in progress; the page shows
-them as failed with a retry button.
+that is longer. An upload that misses this is cancelled and its byte budget released. Immich gets the same time to
+answer after the last byte. An upload it does not answer in that time is cancelled too, but its byte budget is kept,
+because Immich may have stored the file. Each share can have 20 chunked uploads in progress at once; the page waits a
+minute and retries a file that would be the 21st. A restart of the service interrupts the uploads in progress; the
+page shows them as failed with a retry button.
 
 ## `rateLimit`
 
@@ -86,8 +87,12 @@ share then use the same count. To give each visitor their own count, set
 **Type:** `int` · **Default:** `10240`
 
 MB accepted per share per hour, from all visitors together. Each file's declared size is reserved when its upload
-starts and released if the upload fails. A file that would exceed the budget is refused until the hour ends. `0`
-turns the budget off.
+starts. The reservation is released if the upload stops before the whole file has been sent, or if Immich refuses the
+file. A file that would exceed the budget is refused until the hour ends. `0` turns the budget off.
+
+Once the whole file has been sent, Immich stores it whether or not the visitor waits for the answer. The service
+waits for that answer itself, so the file counts against the budget, and is logged and notified, even if the visitor
+has disconnected or cancelled.
 
 An upload that delivers less than 8 KB/s over a minute is dropped and its reservation released, so a stalled
 connection cannot hold the budget. The page retries a dropped upload.

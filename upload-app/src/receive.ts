@@ -1,7 +1,7 @@
 import { pipeline, Readable } from 'stream'
 import { Request, Response } from 'express-serve-static-core'
 import dayjs from 'dayjs'
-import { abortOnClose, createWindowBudget, KeyType, log, respondToInvalidRequest, SharedLink } from '@ipp/core'
+import { createWindowBudget, KeyType, log, respondToInvalidRequest, SharedLink } from '@ipp/core'
 import { askName, byteBudget, fieldSeparator, filenamePrefix, maxFileSize, rateLimit } from './config'
 import { uploaderSlug, uploadFilename } from './filename'
 import { ForwardResult, forwardUpload, IncomingUpload } from './forward'
@@ -162,7 +162,8 @@ export function incomingUpload (admitted: Admitted, body: Readable): IncomingUpl
 /** Answer the visitor with Immich's result, and notify the owner of a stored file. */
 export function finishUpload (res: Response, admitted: Admitted, result: ForwardResult): void {
   if (!result.ok) {
-    admitted.release()
+    // Immich may have stored a file it had in full, so those bytes stay counted
+    if (!result.unanswered) admitted.release()
     // The visitor hung up; there is nobody left to answer
     if (result.status === 499) return
     refuse(res, result.status, result.reason)
@@ -182,6 +183,20 @@ export function finishUpload (res: Response, admitted: Admitted, result: Forward
   ))
 }
 
+/**
+ * A signal that aborts when the visitor's connection closes before the whole
+ * body has arrived. Once it has, Immich stores the file whether or not the
+ * visitor waits for the answer, so the request runs on to that answer and
+ * the upload is counted, logged and notified like any other.
+ */
+export function abortOnEarlyClose (req: Request, res: Response): AbortSignal {
+  const controller = new AbortController()
+  const onClose = () => { if (!req.complete) controller.abort() }
+  res.once('close', onClose)
+  if (res.closed) onClose()
+  return controller.signal
+}
+
 /** Build the handler for `POST <share>/upload`: one file as one request body. */
 export function createUploadReceiver (admit: Admit) {
   return async function receiveUpload (req: Request, res: Response, link: SharedLink, keyType: KeyType): Promise<void> {
@@ -191,7 +206,7 @@ export function createUploadReceiver (admit: Admit) {
     const body = pipeline(req, createIdleTimeoutStream(BODY_IDLE_MS, BODY_MIN_BYTES_PER_INTERVAL), err => {
       if (err instanceof IdleTimeoutError) log('Dropped upload ' + admitted.filename + ': too little received in ' + BODY_IDLE_MS / 1000 + ' s')
     })
-    const result = await forwardUpload(admitted.permit, incomingUpload(admitted, body), abortOnClose(res))
+    const result = await forwardUpload(admitted.permit, incomingUpload(admitted, body), abortOnEarlyClose(req, res))
     finishUpload(res, admitted, result)
   }
 }
